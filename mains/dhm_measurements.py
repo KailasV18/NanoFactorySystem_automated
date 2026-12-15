@@ -4,6 +4,7 @@ Enter the experiment folder in ``EXPERIMENT_PATH`` and run the script (``mains/`
 
     python dhm_measurements.py
     python dhm_measurements.py --experiment "C:\\...\\HollowRect-A_20261215-1012"     # overrides EXPERIMENT_PATH
+    python dhm_measurements.py --structures S1_a S2   # only these structures (overrides STRUCTURES)
     python dhm_measurements.py --plan-only        # only plans and plan images, nothing moves
     python dhm_measurements.py --dry-run          # on a copy of the folder with simulated hardware
 
@@ -155,7 +156,7 @@ def run(folder, *, mode: str = MODE, structures=STRUCTURES, strategy=STRATEGY, n
     return results
 
 
-def dry_run(folder, target: Optional[Path] = None) -> list:
+def dry_run(folder, target: Optional[Path] = None, structures=STRUCTURES) -> list:
     """ Run on a copy of ``folder`` with simulated hardware (the original folder is not touched).
 
     The copy goes to ``target`` (default: a new temporary folder).
@@ -171,19 +172,30 @@ def dry_run(folder, target: Optional[Path] = None) -> list:
         copy = Path(target or tempfile.mkdtemp(prefix="dhm_dry_run_")) / Path(folder).name
         shutil.copytree(folder, copy, ignore=shutil.ignore_patterns("experiment.lock"))
         print(f"Dry run on a copy: {copy}")
-        return run(copy, ask=False, backend=simulated.backend)
+        return run(copy, structures=structures, ask=False, backend=simulated.backend)
 
 
-if __name__ == "__main__":
+def main(argv=None, *, run_function=None, dry_run_function=None):
+    """ Command line: ``--experiment``, ``--structures``, ``--plan-only``, ``--dry-run`` (see the module text). """
+
+    run_function = run_function or run
+    dry_run_function = dry_run_function or dry_run
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--experiment", type=Path, help="experiment folder (overrides EXPERIMENT_PATH)")
+    parser.add_argument("--structures", nargs="+", metavar="NAME",
+                        help="only these structures (overrides STRUCTURES; default: every printed structure)")
     parser.add_argument("--plan-only", action="store_true", help="plans and plan images only, nothing moves")
     parser.add_argument("--dry-run", action="store_true", help="on a copy of the folder with simulated hardware")
-    arguments = parser.parse_args()
+    arguments = parser.parse_args(argv)
     path = arguments.experiment or (Path(EXPERIMENT_PATH) if EXPERIMENT_PATH else None)
     if path is None:
         parser.error("set EXPERIMENT_PATH at the top of the script or give --experiment")
+    selected = arguments.structures or STRUCTURES
     if arguments.dry_run:
-        dry_run(path)
+        return dry_run_function(path, structures=selected)
     else:
-        run(path, plan_only=arguments.plan_only)
+        return run_function(path, structures=selected, plan_only=arguments.plan_only)
+
+
+if __name__ == "__main__":
+    main()
