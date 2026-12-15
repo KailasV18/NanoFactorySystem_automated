@@ -66,3 +66,26 @@ def test_modulation_peaks_at_the_simulated_opl_optimum(live, test_config, dummy_
     far = live.main(["--dry-run", "--user", "Test", "--motor", str(optimum + 1500), "--frames", "1",
                      "--no-window"], backend=dummy_backend)[0]
     assert near["modulation"] > 3 * far["modulation"]
+
+
+def test_curve_summary_and_csv(live, tmp_path):
+    rows = [{"motor_um": m, "contrast": c, "modulation": v, "overflow": 0, "mean": 100.0}
+            for m, c, v in ((1600.0, 0.2, 0.10), (1610.0, 0.5, 0.30), (1620.0, 0.4, 0.45), (1630.0, 0.1, 0.20))]
+    summary = live.curve_summary(rows)
+    assert summary == {"contrast_max_um": 1610.0, "modulation_max_um": 1620.0, "difference_um": 10.0}
+    assert live.curve_summary([])["difference_um"] is None
+    stem = live.save_curve(rows, tmp_path, {"motor_before_um": 1615.0})
+    lines = stem.with_suffix(".csv").read_text(encoding="utf-8").splitlines()
+    assert lines[0] == "motor_um,contrast,modulation,overflow,mean" and len(lines) == 5
+    assert json.loads(stem.with_suffix(".json").read_text(encoding="utf-8"))["motor_before_um"] == 1615.0
+
+
+def test_dry_run_motor_scan_and_curve(live, test_config, dummy_backend, tmp_path):
+    out = tmp_path / "live"
+    frames = live.main(["--dry-run", "--user", "Test", "--scan", "--curve", "800", "1000", "50", "--frames", "1",
+                        "--no-window", "--out", str(out)], backend=dummy_backend)
+    csv = next(out.glob("opl_curve_*.csv")).read_text(encoding="utf-8").splitlines()
+    assert len(csv) == 1 + 5                                                   # 800, 850, …, 1000
+    summary = json.loads(next(out.glob("opl_curve_*.json")).read_text(encoding="utf-8"))
+    assert frames[0]["motor_um"] == pytest.approx(summary["modulation_max_um"])   # motor at the modulation max
+    assert 800.0 <= summary["contrast_max_um"] <= 1000.0
