@@ -15,7 +15,10 @@ What happens
 2. Every structure gets a capture plan with the strategy (default ``ring_first``: rings for small
    structures, ring of anchor tiles + inner tiles + coverage for large ones). The plan images go to
    ``<experiment>/dhm_plans/<structure>_<mode>.png`` and a table is printed.
-3. After the confirmation (``ASK_BEFORE_CAPTURE``) the experiment is opened, the stage moves to every
+3. After the confirmation (``ASK_BEFORE_CAPTURE``) the experiment is opened with the DHM switched on (also
+   when it was printed without the DHM; the file is not changed). Once per run the exposure is optimised and
+   the OPL motor is set: ``OPL_MOTOR_UM``, else the position stored in the experiment, else an OPL scan at
+   the first planned position. Then the stage moves to every
    position (x/y only, z is never moved) and the holograms are taken. The captures are stored in
    ``experiment.h5``, one line per structure in ``dhm_measurements.jsonl``.
 
@@ -45,6 +48,9 @@ SEED: Optional[int] = None                         # jitter seed; None = new ran
 # after_development only (exactly one of the two):
 SHIFT_UM: Optional[tuple[float, float]] = None     # (dx, dy): marker position now − marker position in the file
 MARKERS_NOW_UM: Optional[dict] = None              # e.g. {"TL": (x, y), "BR": (x, y)} (TL, TR, BR, BL, QR)
+# DHM setup (also for experiments printed without the DHM: the DHM is switched on for these captures)
+OPL_MOTOR_UM: Optional[float] = None               # None = position stored in the experiment, else an OPL scan
+OPL_SCAN: Optional[bool] = None                    # None = scan only if nothing is known; True = always; False = never
 ASK_BEFORE_CAPTURE = True                          # show the plans and ask before anything moves
 SAVE_PLAN_IMAGES = True                            # <experiment>/dhm_plans/<structure>_<mode>.png
 NOTE = ""                                          # free text in dhm_measurements.jsonl
@@ -97,6 +103,7 @@ def _console_confirm(message: str) -> bool:
 
 def run(folder, *, mode: str = MODE, structures=STRUCTURES, strategy=STRATEGY, n_frames=N_FRAMES,
         size_um=SIZE_UM, seed=SEED, shift_um=SHIFT_UM, markers_now_um=MARKERS_NOW_UM,
+        opl_motor_um=OPL_MOTOR_UM, opl_scan=OPL_SCAN,
         ask: bool = ASK_BEFORE_CAPTURE, confirm: Callable[[str], bool] = _console_confirm,
         save_images: bool = SAVE_PLAN_IMAGES, plan_only: bool = False, note: str = NOTE, backend=None) -> list:
     """ Plan, show and take the DHM captures of the selected structures of one experiment.
@@ -107,7 +114,8 @@ def run(folder, *, mode: str = MODE, structures=STRUCTURES, strategy=STRATEGY, n
         ``CapturePlan`` per structure with ``plan_only``, else ``DhmMeasurementResult`` per structure.
     """
 
-    from nanofactorysystem.analysis import plan_dhm_measurements, plot_capture_plan, take_dhm_measurements
+    from nanofactorysystem.analysis import (open_for_measurement, plan_dhm_measurements, plot_capture_plan,
+                                            take_dhm_measurements)
     from nanofactorysystem.storage import ExperimentStore
 
     folder = Path(folder)
@@ -145,12 +153,13 @@ def run(folder, *, mode: str = MODE, structures=STRUCTURES, strategy=STRATEGY, n
         return []
 
     # 2. captures, one open experiment for all structures
-    from nanofactorysystem.experiment import Experiment
+    # the DHM is switched on even if the experiment was printed without it (T246)
     results = []
-    with Experiment(**Experiment.parameters_from_dictionary(folder), backend=backend) as experiment:
+    with open_for_measurement(folder, backend=backend) as experiment:
         for name in names:
             plan = plans[name]
-            results.append(take_dhm_measurements(experiment, name, mode, seed=plan.seed, note=note, **options))
+            results.append(take_dhm_measurements(experiment, name, mode, seed=plan.seed, note=note,
+                                                 opl_motor_um=opl_motor_um, opl_scan=opl_scan, **options))
             print(f"{name}: {len(results[-1].capture_ids)} captures")
     print(f"done; log: {folder / 'dhm_measurements.jsonl'}")
     return results
