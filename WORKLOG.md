@@ -4464,7 +4464,7 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Commits:** `51d38c0` fix(experiments): resolve the conflict markers in the HollowRect chain [T241]; `0ea9cda` test(experiments): set POSITIONS_CONFIRMED in the refusal test [T241]; `docs(todo): log T241, record the T240 answers [T241, T240]`
 - **Follow-ups:** none for T241; T240 waits for the strategies of the maintainer.
 
-### 2026-12-15 11:52 CET — [T240, T242] Maintainer answers on footprint, orientation, focus, position storage
+### 2026-12-15 11:36 CET — [T240, T242] Maintainer answers on footprint, orientation, focus, position storage
 - **Status:** done (documentation only)
 - **Changes:**
   - `TODO.md`: T240 gets the answers of 2026-12-15 (grid cell stays the footprint for now, reflection about x / y / both decided by the double corner, focus at the marker corrected by the marker height); new T242 (z = 0 projection of every sliced structure as footprint)
