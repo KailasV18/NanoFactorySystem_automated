@@ -233,6 +233,7 @@ Attributes (all captures):
 | `offset_um` | 2: offset from the structure center (T46) |
 | `commanded_um` | 3 (X, Y, Z): the target of the move before the capture (T46, T58) |
 | `actual_um` | 5 (X, Y, Z, A, B): positions read from the controller after the move |
+| `actual_end_um` | 5 (X, Y, Z, A, B), optional (T243): positions read again after the last image of a DHM series (legacy: after the result; service: after `frames_acquired`); missing in camera captures and in files written before T243 |
 | `time` | start of the capture |
 | `structure`, `session` | redundant back-references for readers that copy a group out |
 
