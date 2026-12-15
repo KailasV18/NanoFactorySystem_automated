@@ -4486,3 +4486,13 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** targeted (maintainer: no full suite by default): `test_command_logs.py` (after re-recording), `test/storage/test_experiment_store.py`, `test_dhm_service_flow.py`, `test/analysis/test_dhm_measurements.py` (incl. slow dry run), `test_dry_run_dhm_service.py`: all passed.
 - **Commits:** `feat(storage): read the stage position again after every DHM series [T243]`; `docs(storage): document the end position of a DHM capture [T243]`; `docs(todo): log T243 end position of DHM captures [T243]`
 - **Follow-ups:** none; a drift warning (start vs. end beyond `poseToleranceUm`) could be added if wanted.
+
+### 2026-12-15 12:46 CET — [T245] `--structures` for the DHM measurement script
+- **Status:** done
+- **Changes:**
+  - `mains/dhm_measurements.py`: option `--structures NAME …` (overrides `STRUCTURES`, passed to `--dry-run` too); command line moved into `main(argv)` for tests
+  - `test/integration/test_dhm_measurement_script.py`: test of the command line (override, default from the setting, dry run, missing path)
+  - `test/README.md`, `CLAUDE.md`: option named; `TODO.md`: T245 to Done
+- **Tests:** `test/integration/test_dhm_measurement_script.py` 4 passed (incl. slow).
+- **Commits:** `feat(lab): select structures on the command line of the DHM script [T245]`; `docs(todo): log T245 --structures option [T245]`
+- **Follow-ups:** none.
