@@ -331,17 +331,6 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 ### Phase B — Backlog (from T19 `todo_notes.md`, lab checks, follow-ups)
 
-- [ ] T241: Resolve the merge-conflict markers in `chain_hollow_rect.py` on `main_HR` (found during T239) [phase: B]
-  - Priority: high
-  - Size: S
-  - Depends on: –
-  - Commit `72768f4` ("Update chain_hollow_rect.py") contains `<<<<<<< Updated upstream` / `>>>>>>> Stashed changes`
-    blocks (around `LENGTH_UM` / `SIZE_UM` and the channel geometry): the script does not import, and
-    `test_hollow_rect_chain.py`, `test_hollow_rect_models.py` and `test_axis_exercise_switch.py::test_hollow_rect_chain_switch`
-    fail (12 errors, 2 failures). Probably the maintainer's lab copy (T238 follow-up) stashed over T238.
-  - Decision: which side to keep (T238 geometry with `LENGTH_UM` / `CHANNEL_LENGTH_UM`, or the lab values).
-  - Done when: no conflict markers, the script imports, the three test modules pass.
-
 - [ ] T240: Study and extend the DHM capture strategies of `take_dhm_measurements` (follow-up of T239) [phase: B]
   - Priority: high
   - Size: M
@@ -355,6 +344,15 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
     - z / focus after remounting: set by the operator today (z is never moved); an automatic focus step?
     - background captures (SA7 / SI3) for `after_print` / `after_development`: same raster on an empty area?
     - capture phase: stored as `after` (record schema); a separate phase `developed` in `CaptureRecord`?
+  - Maintainer answers 2026-12-15:
+    - strategies: the maintainer sends them separately.
+    - marker location: yes, automatic, and the registration records which marker was used; the double corner is
+      preferred; the sample orientation must be given (upside down as printed with 63x, or upright); the current
+      stage position is assumed to be near the corner, otherwise the search widens in circles until the corner is
+      found; the corner marker design will change (easier to print), so the detector must be exchangeable.
+    - focus: no focus step while unpolymerised resin is still on an unmoved sample; open for remounted samples.
+    - background: to be studied (no DHM capture before the print here); influence of the drop surface on large
+      structures; Zernike background removal from OffAxisHolo (`offaxisholo.analysis.wavefront`) must be selectable.
   - Done when: the strategies chosen by the maintainer are registered and tested, and each open point above is
     decided and implemented or moved to its own todo.
 
@@ -724,6 +722,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 
 ## Done
+- [x] T241: Resolve the merge-conflict markers in `chain_hollow_rect.py` (found during T239) — 2026-12-15 — resolved to the T238 geometry (60 × 60 µm, channel 20 × 40 µm, maintainer decision), lab values of `72768f4` kept; the refusal test sets `POSITIONS_CONFIRMED` itself — commits: `51d38c0`, `0ea9cda` (branch `fix/t241-hollow-rect-conflict`).
 - [x] T239: `take_dhm_measurements(experiment, structure, mode)` for DHM captures of a stored structure (maintainer request 2026-12-15) — 2026-12-15 — `nanofactorysystem/analysis/dhm_measurements.py`: modes `after_print` (stored frame) and `after_development` (`SampleRegistration` from shift or a rigid marker fit required), registries for special modes and strategies, default strategy `ring_first` (SA6 / M3 via `plan_group`) plus `single_shot`, pure `plan_dhm_measurements` + `plot_capture_plan`, log `dhm_measurements.jsonl`; strategy study and open points in T240 — commits: see WORKLOG.
 - [x] T238: Set the channel length of the HollowRect chain independently (maintainer request 2026-12-11) — 2026-12-11 — `chain_hollow_rect.py`: `SIZE_UM` split into `LENGTH_UM` (y), `CHANNEL_WIDTH_UM`, `CHANNEL_LENGTH_UM`; wall thickness and `WIDTH_UM` (x) derived, the longer side sets the grid cell and the FOV check; now 60 × 60 µm, channel 20 × 40 µm, walls 20 µm; guide and STL models updated — commits: `00ca9e4`.
 - [x] T237: Live view of the DHM hologram at a chosen motor position (maintainer request 2026-12-10) — 2026-12-10 — `mains/lab_checks/dhm_live.py` replaces `test/manual/devices/live_tilt*.py` (they import the removed `offaxisholo.reconstruct` and move the motor to hard-coded positions): legacy DHM server, `--motor`, + / - keys, exposure on request, hologram / FFT spectrum view, overflow and fringe modulation per frame, save png / npy / json; no DHMConnect or OffAxisHolo needed — commits: `706b3bc`.

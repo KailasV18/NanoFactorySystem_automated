@@ -4453,3 +4453,13 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `test/analysis/test_dhm_measurements.py` 13 passed (incl. slow dry run). Full `-m "not slow"`: 1123 passed, 15 skipped, 2 failed + 12 errors, all from the merge-conflict markers committed in `mains/Experiments/hollow_rect/chain_hollow_rect.py` (`72768f4`, on `main_HR` before this branch; T241); no other failure.
 - **Commits:** `4e7bc89` feat(analysis): take DHM captures of a stored structure by mode [T239]; `572bbad` docs(claude): describe the DHM measurements of stored structures [T239]; `docs(todo): log T239 DHM measurements, note T240 and T241 [T239]`
 - **Follow-ups:** T240 (strategies for the study; footprint from the real extent; automatic marker location; focus after remounting; background captures; phase `developed`), T241. Observation for T240: with `min_coverage` 4 a 120 µm structure gets 25 positions and 250 × 180 µm gets 77 (63x, FOV 85 µm), and the `extra` positions are taken in lattice order, not on a short stage path.
+
+### 2026-12-15 11:21 CET — [T241] Conflict markers in the HollowRect chain resolved
+- **Status:** done
+- **Changes:**
+  - `mains/Experiments/hollow_rect/chain_hollow_rect.py`: stash conflict blocks of `72768f4` resolved to the T238 geometry (`LENGTH_UM` 60, channel 20 × 40 µm, derived wall / width / size); lab values of that commit kept (branch `fix/t241-hollow-rect-conflict`)
+  - `test/integration/test_hollow_rect_chain.py`: the refusal test sets `POSITIONS_CONFIRMED = False` itself (the lab copy carries True) (same branch)
+  - `TODO.md`: T241 to Done; maintainer answers of 2026-12-15 added to T240 (this branch)
+- **Tests:** `test_hollow_rect_chain.py`, `test_hollow_rect_models.py`, `test_axis_exercise_switch.py` incl. slow: 26 passed after the fix (before: 12 errors, 2 failures).
+- **Commits:** `51d38c0` fix(experiments): resolve the conflict markers in the HollowRect chain [T241]; `0ea9cda` test(experiments): set POSITIONS_CONFIRMED in the refusal test [T241]; `docs(todo): log T241, record the T240 answers [T241, T240]`
+- **Follow-ups:** none for T241; T240 waits for the strategies of the maintainer.
