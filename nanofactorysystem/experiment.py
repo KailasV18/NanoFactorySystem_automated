@@ -3612,6 +3612,7 @@ class Experiment(object):
                 capture = record("dhm", dhm_image_count)
                 job = dhm.measure({"position": actual}, {"n_frames": dhm_image_count, "optimize_exposure": False})
                 dhm_container = dhm.result(job)
+                capture.actual_end_um = self.system.current_pos()  # T243: drift during the series
                 holograms, times = self._holograms(dhm_container)
                 self.store.add_capture(capture, holograms, device=dhm_container["data/hologram.json"],
                                        capture_times_s=times)
@@ -3735,7 +3736,8 @@ class Experiment(object):
                 self.store, dhm, experiment_uuid=self.qr_text, experiment_label=self.experiment_label,
                 physics=lambda: capture_physics(self.store.read_materials(), dhm.config.get("wavelengthNm")),
                 on_open=lambda: self.recover_dhm_results(reason=self._dhm_recovery_reason), logger=self.log,
-                configurations=self.dhm_configurations, objective=self.objective)
+                configurations=self.dhm_configurations, objective=self.objective,
+                position=self.system.current_pos)
         return self._dhm_flow
 
     def _publication_requested(self) -> bool:

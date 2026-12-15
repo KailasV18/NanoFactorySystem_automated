@@ -250,6 +250,8 @@ def test_dry_run_after_print_and_after_development(test_config, dummy_backend, n
         for capture, (x, y) in zip(sorted(dhm, key=lambda c: c.image_index), result.plan.positions_now_um):
             assert capture.commanded_um[0] == pytest.approx(x, abs=1e-3)
             assert capture.commanded_um[1] == pytest.approx(y, abs=1e-3)
+            # T243: the axes are read again after the series (no drift on the dummy stage)
+            assert capture.actual_end_um["X"] == pytest.approx(capture.actual_um["X"], abs=1e-6)
     moved = np.asarray(developed.plan.positions_now_um) - np.asarray(printed.plan.positions_now_um)
     assert moved == pytest.approx(np.tile([30.0, -20.0], (len(moved), 1)), abs=1e-9)
     assert [e["mode"] for e in read_dhm_measurement_log(folder)] == ["after_print", "after_development"]

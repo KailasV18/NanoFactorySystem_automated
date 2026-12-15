@@ -24,7 +24,7 @@ def resin(tmp_path):
         yield {"resin": registry.snapshot("ResinDHM", "resin").to_dict()}
 
 
-def make_flow(tmp_path, resin, *, processing_polls=0, max_pending=1, **config):
+def make_flow(tmp_path, resin, *, processing_polls=0, max_pending=1, position=None, **config):
     store = ExperimentStore.create(tmp_path / "exp", _record())
     store.begin_session("new")
     store.add_structure(_structure())
@@ -33,7 +33,8 @@ def make_flow(tmp_path, resin, *, processing_polls=0, max_pending=1, **config):
                                      "wavelengthNm": WAVELENGTH_NM, **config}, adapter_name="fake")
     waits = []
     flow = DhmServiceFlow(store, dhm, experiment_uuid=EXPERIMENT_UUID, experiment_label="flow",
-                          physics=lambda: capture_physics(resin, WAVELENGTH_NM), sleep=waits.append)
+                          physics=lambda: capture_physics(resin, WAVELENGTH_NM), sleep=waits.append,
+                          position=position)
     return store, client, dhm, flow, waits
 
 
@@ -308,3 +309,20 @@ def test_stability_map_is_stored_with_the_product(setup):
     assert buffers["stability"].shape == (4, 4) and float(buffers["stability"].max()) <= 1.0
     sent = store.read_capture_job(capture_id)["recipe"]
     assert "stability" in sent["outputs"] and sent["schema_version"] == "1.1"
+
+
+def test_position_is_read_again_after_the_frames(tmp_path, resin):
+    """ T243: with a position source the axes after ``frames_acquired`` are stored as ``actual_end_um``. """
+    reads = []
+
+    def position():
+        reads.append(1)
+        return {"X": 1310.3, "Y": 19500.1, "Z": 20001.0, "A": 0.0, "B": 0.0}
+
+    store, _, _, flow, _ = make_flow(tmp_path, resin, position=position)
+    flow.ready()
+    capture_id = flow.capture(_capture(4, 0), 2, DhmRecipe(mode="products"))
+    flow.collect(wait=True)
+    record = next(c for c in store.read().captures if c.capture_id == capture_id)
+    assert record.actual_end_um["X"] == 1310.3 and len(reads) == 1
+    store.end_session("test")

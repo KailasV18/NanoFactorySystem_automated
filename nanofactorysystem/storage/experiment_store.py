@@ -27,6 +27,12 @@ COMPRESSION = dict(compression="gzip", compression_opts=4, shuffle=True)
 TEXT = h5py.string_dtype(encoding="utf-8")
 
 
+
+def _axes(position: dict) -> list[float]:
+    """ Axis positions X, Y, Z, A, B as a list for an attribute (a missing axis is NaN). """
+
+    return [float(position.get(axis, np.nan)) for axis in "XYZAB"]
+
 def _json(value) -> str:
     return json.dumps(value, default=_json_default)
 
@@ -935,6 +941,10 @@ class ExperimentStore:
         group = f[f"structures/{capture.structure}/captures"].create_group(capture.capture_id)
         record = capture.to_dict()
         record["actual_um"] = [float(capture.actual_um.get(axis, np.nan)) for axis in "XYZAB"]
+        if capture.actual_end_um:
+            record["actual_end_um"] = _axes(capture.actual_end_um)
+        else:
+            record.pop("actual_end_um", None)
         record["commanded_um"] = [np.nan if v is None else float(v) for v in capture.commanded_um]
         record["session"] = self.session
         _set_attrs(group, {k: v for k, v in record.items() if k not in ("capture_id",)})
@@ -1018,6 +1028,19 @@ class ExperimentStore:
                                                 if "capture_id" in context else context)
             group.attrs["raw_ref_json"] = _json({})
         return capture.capture_id
+
+    def set_capture_end_position(self, capture_id: str, actual_end_um: dict) -> None:
+        """ Store the axis positions read after the last image of a capture (T243).
+
+        Parameters
+        ----------
+        capture_id : str
+        actual_end_um : dict
+            Positions of the axes X, Y, Z, A, B (missing axes are stored as NaN).
+        """
+
+        with self._write() as f:
+            f[_attr(f["capture_index"], capture_id)].attrs["actual_end_um"] = _axes(actual_end_um)
 
     def update_capture_job(self, capture_id: str, *, job_state: str, job_id: Optional[str] = None,
                            error: Optional[str] = None, raw_ref: Optional[dict] = None) -> None:
@@ -1816,7 +1839,9 @@ class ExperimentStore:
             offset_um=tuple(float(v) for v in _attr(group, "offset_um")),
             commanded_um=tuple(commanded),
             actual_um={axis: float(v) for axis, v in zip("XYZAB", _attr(group, "actual_um"))},
-            time=_attr(group, "time"), file=_attr(group, "file"), capture_id=group.name.rsplit("/", 1)[-1])
+            time=_attr(group, "time"), file=_attr(group, "file"), capture_id=group.name.rsplit("/", 1)[-1],
+            actual_end_um=({axis: float(v) for axis, v in zip("XYZAB", group.attrs["actual_end_um"])}
+                           if "actual_end_um" in group.attrs else {}))
 
     def read_capture(self, capture_id: str) -> tuple[CaptureRecord, np.ndarray, dict]:
         """ Return metadata, image data and device parameters of a capture. """
