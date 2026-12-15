@@ -46,6 +46,21 @@ def test_registration_follows_the_mode(script):
     assert marker.translation_um == pytest.approx((3.0, 4.0)) and marker.source == "markers"
 
 
+
+def test_command_line_structures_override_the_setting(script, monkeypatch):
+    calls = []
+    record = lambda path, **kwargs: calls.append((path, kwargs))
+    monkeypatch.setattr(script, "STRUCTURES", ["from_setting"])
+    script.main(["--experiment", "exp", "--structures", "S1_a", "S2", "--plan-only"], run_function=record)
+    script.main(["--experiment", "exp"], run_function=record)
+    script.main(["--experiment", "exp", "--structures", "S3", "--dry-run"], dry_run_function=record)
+    assert calls == [(Path("exp"), {"structures": ["S1_a", "S2"], "plan_only": True}),
+                     (Path("exp"), {"structures": ["from_setting"], "plan_only": False}),
+                     (Path("exp"), {"structures": ["S3"]})]
+    monkeypatch.setattr(script, "EXPERIMENT_PATH", "")
+    with pytest.raises(SystemExit):
+        script.main([], run_function=record)
+
 @pytest.mark.slow
 def test_plan_only_cancel_and_capture_on_a_dry_run(script, test_config, dummy_backend, no_sleep, tmp_path):
     import matplotlib
