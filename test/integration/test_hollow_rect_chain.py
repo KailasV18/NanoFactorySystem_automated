@@ -107,7 +107,9 @@ def test_layout_is_valid_and_only_selects_variants(chain, test_config):
         chain.experiments(["hole"])
 
 
-def test_real_run_is_refused_until_the_positions_are_confirmed(chain):
+def test_real_run_is_refused_until_the_positions_are_confirmed(chain, monkeypatch):
+    # the lab copy of the script may carry True; the refusal itself is what is tested
+    monkeypatch.setattr(chain, "POSITIONS_CONFIRMED", False)
     with pytest.raises(RuntimeError, match="POSITIONS_CONFIRMED"):
         chain.main()
 
