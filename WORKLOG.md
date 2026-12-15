@@ -4519,3 +4519,17 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `test/integration/test_dhm_live.py` 7 passed.
 - **Commits:** `feat(lab): motor scan and OPL curve in the DHM live view [T247]`; `docs(todo): log T247, correct the motor scan criterion in F47 [T247, F47]`
 - **Follow-ups:** lab: record an OPL curve and compare with Koala's optimum (F47).
+
+### 2026-12-15 13:40 CET — [T248] Capture strategy ring_grid (50 µm raster, ring first)
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/measurement/plan.py`: `plan_grid` (anchor ring on the bounding box first, then a fixed raster with pitch ≤ `step_um`, no coverage lattices), shared `_group_spec` helper, `_raster`; `coverage()` via a 2-D difference array (same counts, seconds instead of minutes)
+  - `nanofactorysystem/measurement/__init__.py`: export `plan_grid`
+  - `nanofactorysystem/analysis/dhm_measurements.py`: strategy `ring_grid` (`step_um` 50), `strategy_options` in `plan_dhm_measurements` / `take_dhm_measurements`, unknown options refused
+  - `mains/dhm_measurements.py`: `STRATEGY = "ring_grid"`, new `STEP_UM = 50.0`, `N_FRAMES = 15` kept
+  - `test/measurement/test_plan.py`, `test/analysis/test_dhm_measurements.py`, `test/integration/test_dhm_measurement_script.py`: new tests (2050 µm → 1764 positions, ring 164 first; fast coverage equals the former loop)
+  - `CLAUDE.md`, `test/README.md`, `TODO.md`: docs, T248 Done
+  - `_system/OPERATION_CHANGES.md` / `.de.md` (outside the repository): T248 entry
+- **Tests:** `test/measurement/test_plan.py`, `test/analysis/test_dhm_measurements.py`, `test/integration/test_dhm_measurement_script.py`: 34 passed (targeted, full suite not run)
+- **Commits:** `1081b9c` feat(measurement): add plan_grid raster plan and fast coverage [T248], `23567bf` feat(analysis): register ring_grid capture strategy with options [T248], `1fc256f` feat(mains): use ring_grid with 50 um step in DHM lab script [T248]
+- **Follow-ups:** T240 strategy study (compare ring_grid with ring_first), T242 z = 0 footprint; estimate for 1764 × 15 holograms ≈ 22 GiB in experiment.h5

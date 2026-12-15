@@ -36,7 +36,7 @@ import numpy as np
 
 __all__ = [
     "PLAN_GENERATOR", "PlanSettings", "background_group", "coverage", "default_jitter_um", "dhm_fov_um",
-    "plan_group", "positions_xy",
+    "plan_grid", "plan_group", "positions_xy",
 ]
 
 PLAN_GENERATOR = {"name": "nanofactorysystem.measurement.plan", "version": "1.0"}
@@ -131,16 +131,21 @@ def _inside(footprint: Sequence, x: np.ndarray, y: np.ndarray) -> np.ndarray:
     return result
 
 
-def _samples(footprint: Sequence, step: float) -> tuple[np.ndarray, np.ndarray]:
-    """ Cell centres of a raster over the bounding box that lie inside the footprint. """
+def _raster(footprint: Sequence, step: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """ Cell centres ``xs``, ``ys`` of a raster over the bounding box and the mask (ny, nx) inside the footprint. """
     xmin, xmax, ymin, ymax = _bbox(footprint)
     nx, ny = max(1, math.ceil((xmax - xmin) / step)), max(1, math.ceil((ymax - ymin) / step))
     xs = xmin + (np.arange(nx) + 0.5) * (xmax - xmin) / nx
     ys = ymin + (np.arange(ny) + 0.5) * (ymax - ymin) / ny
     gx, gy = np.meshgrid(xs, ys)
-    gx, gy = gx.ravel(), gy.ravel()
-    keep = _inside(footprint, gx, gy)
-    return gx[keep], gy[keep]
+    return xs, ys, _inside(footprint, gx, gy)
+
+
+def _samples(footprint: Sequence, step: float) -> tuple[np.ndarray, np.ndarray]:
+    """ Cell centres of a raster over the bounding box that lie inside the footprint. """
+    xs, ys, inside = _raster(footprint, step)
+    gx, gy = np.meshgrid(xs, ys)
+    return gx[inside], gy[inside]
 
 
 def coverage(footprint: Sequence, positions: Sequence[tuple[float, float]], fov_um: float,
@@ -157,14 +162,23 @@ def coverage(footprint: Sequence, positions: Sequence[tuple[float, float]], fov_
         Raster of the check; default FOV / 20.
     """
     step = sample_step_um or fov_um / 20.0
-    x, y = _samples(footprint, step)
-    if len(x) == 0:
+    xs, ys, inside = _raster(footprint, step)
+    if not inside.any():
         return 0
     half = fov_um / 2.0 - border_band_um
-    counts = np.zeros(len(x), dtype=int)
+    # every tile adds 1 to a rectangle of raster cells: a 2-D difference array keeps this O(positions + cells)
+    # (T248; the former loop over positions took minutes for a 2 mm structure), with the same test |x − px| ≤ half
+    diff = np.zeros((len(ys) + 1, len(xs) + 1), dtype=np.int64)
     for px, py in positions:
-        counts += (np.abs(x - px) <= half + 1e-9) & (np.abs(y - py) <= half + 1e-9)
-    return int(counts.min())
+        i0, i1 = np.searchsorted(xs, px - half - 1e-9, "left"), np.searchsorted(xs, px + half + 1e-9, "right")
+        j0, j1 = np.searchsorted(ys, py - half - 1e-9, "left"), np.searchsorted(ys, py + half + 1e-9, "right")
+        if i0 < i1 and j0 < j1:
+            diff[j0, i0] += 1
+            diff[j0, i1] -= 1
+            diff[j1, i0] -= 1
+            diff[j1, i1] += 1
+    counts = diff.cumsum(axis=0).cumsum(axis=1)[:len(ys), :len(xs)]
+    return int(counts[inside].min())
 
 
 def _small_positions(cx: float, cy: float, step: float, min_positions: int) -> list[tuple[float, float, str]]:
@@ -279,6 +293,15 @@ def plan_group(footprint: Sequence, *, fov_um: float, z_um: float, structure_id:
                     for j in (-extra_radius, 0, extra_radius) for i in (-extra_radius, 0, extra_radius)
                     if (i, j) != (0, 0)][: settings.min_positions - len(raw)]
             extra_radius += 1
+    return _group_spec(raw, kind, footprint, z_um=z_um, structure_id=structure_id, layer_index=layer_index,
+                       material=material, settings=settings, seed=seed, target_ref=target_ref, n_frames=n_frames,
+                       exposure_us=exposure_us, created_utc=created_utc, min_overlap_um=settings.overlap_um(),
+                       min_coverage=settings.min_coverage)
+
+
+def _group_spec(raw, kind, footprint, *, z_um, structure_id, layer_index, material, settings, seed, target_ref,
+                n_frames, exposure_us, created_utc, min_overlap_um, min_coverage, generator_extra=None) -> dict:
+    """ ``GroupSpec`` 1.0 from raw positions ``(x, y, role)``: jitter, frames, stitching block, plan generator. """
     if seed is not None and settings.jitter_um > 0:
         rng = np.random.default_rng(seed)
         offsets = rng.uniform(-settings.jitter_um, settings.jitter_um, size=(len(raw), 2))
@@ -299,13 +322,75 @@ def plan_group(footprint: Sequence, *, fov_um: float, z_um: float, structure_id:
                       "target_ref": target_ref, "material": copy.deepcopy(material)},
         "layer_index": None if layer_index is None else int(layer_index),
         "positions": positions,
-        "stitching": {"min_positions": int(settings.min_positions), "min_coverage": int(settings.min_coverage),
-                      "min_overlap_um": settings.overlap_um(), "border_band_um": float(settings.border_band_um),
+        "stitching": {"min_positions": int(settings.min_positions), "min_coverage": int(min_coverage),
+                      "min_overlap_um": float(min_overlap_um), "border_band_um": float(settings.border_band_um),
                       "unwrap": settings.unwrap},
         "jitter_seed": None if seed is None or settings.jitter_um <= 0 else int(seed),
-        "plan_generator": {**PLAN_GENERATOR, "settings": asdict(settings)},
+        "plan_generator": {**PLAN_GENERATOR, "settings": asdict(settings), **(generator_extra or {})},
         "created_utc": created_utc or _utc(),
     }
+
+
+def plan_grid(footprint: Sequence, *, fov_um: float, step_um: float, z_um: float, structure_id: str,
+              layer_index: Optional[int], material: dict, settings: PlanSettings = PlanSettings(),
+              seed: Optional[int] = None, target_ref: Optional[str] = None, n_frames: Optional[int] = None,
+              exposure_us: Optional[float] = None, created_utc: Optional[str] = None) -> dict:
+    """ Fixed raster of capture positions with the anchor ring first (T248, strategy ``ring_grid``).
+
+    The positions lie on a lattice from edge to edge of the bounding box of the footprint with a pitch of at
+    most ``step_um`` (the pitch is shortened so that the last position lies on the edge): first the lattice
+    points on the bounding box (the ring, each tile ≈ 50 % substrate, walked around as in :func:`plan_group`),
+    then the inner points row by row. No extra lattices, no minimum number of positions: for a
+    2050 µm structure and 50 µm this gives 42 × 42 = 1764 positions. Jitter as in :func:`plan_group`.
+
+    Parameters
+    ----------
+    footprint : list of polygons
+        ``[y, x]`` vertices in stage µm.
+    fov_um : float
+        DHM field of view.
+    step_um : float
+        Largest distance between neighbouring positions; must be smaller than the usable field
+        (``fov_um − 2 × border_band_um``), so that neighbouring tiles overlap.
+    z_um, structure_id, layer_index, material, settings, seed, target_ref, n_frames, exposure_us, created_utc
+        As in :func:`plan_group` (``min_coverage``, ``min_positions`` and the overlap of ``settings`` are not used).
+
+    Returns
+    -------
+    dict
+        ``GroupSpec`` 1.0; ``stitching.min_overlap_um`` is the overlap of the fields of view at the actual pitch,
+        ``plan_generator.step_um`` the requested and ``pitch_um`` the actual pitch (x, y).
+
+    Raises
+    ------
+    ValueError
+        A non-positive step or field of view, or a step that leaves no overlap of the usable fields.
+    """
+    if fov_um <= 0 or step_um <= 0:
+        raise ValueError("fov_um and step_um must be positive")
+    usable = fov_um - 2 * settings.border_band_um
+    if step_um >= usable:
+        raise ValueError(f"step {step_um} µm leaves no overlap of the usable field {usable} µm "
+                         f"(field of view {fov_um} µm minus 2 × border band {settings.border_band_um} µm)")
+    xmin, xmax, ymin, ymax = _bbox(footprint)
+    xs, ys = _lattice(xmin, xmax, step_um), _lattice(ymin, ymax, step_um)
+    ring = [(x, ys[0]) for x in xs] + [(xs[-1], y) for y in ys[1:]]
+    if len(ys) > 1:
+        ring += [(x, ys[-1]) for x in xs[-2::-1]]
+    if len(xs) > 1:
+        ring += [(xs[0], y) for y in ys[-2:0:-1]]
+    raw, seen = [], set()
+    for x, y in ring:
+        if (x, y) not in seen:
+            seen.add((x, y))
+            raw.append((float(x), float(y), "ring"))
+    raw += [(float(x), float(y), "inner") for y in ys[1:-1] for x in xs[1:-1]]
+    pitch = (float(xs[1] - xs[0]) if len(xs) > 1 else 0.0, float(ys[1] - ys[0]) if len(ys) > 1 else 0.0)
+    overlap = fov_um - max(pitch) if max(pitch) > 0 else fov_um
+    return _group_spec(raw, "layer", footprint, z_um=z_um, structure_id=structure_id, layer_index=layer_index,
+                       material=material, settings=settings, seed=seed, target_ref=target_ref, n_frames=n_frames,
+                       exposure_us=exposure_us, created_utc=created_utc, min_overlap_um=overlap, min_coverage=1,
+                       generator_extra={"strategy": "ring_grid", "step_um": float(step_um), "pitch_um": list(pitch)})
 
 
 def background_group(group: dict, *, created_utc: Optional[str] = None) -> dict:

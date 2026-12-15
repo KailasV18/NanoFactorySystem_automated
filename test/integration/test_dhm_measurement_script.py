@@ -84,6 +84,10 @@ def test_plan_only_cancel_and_capture_on_a_dry_run(script, test_config, dummy_ba
     before = dhm_count()
     plans = script.run(folder, plan_only=True, seed=5, n_frames=2)
     assert [p.structure for p in plans] == ["rect"] and (folder / "dhm_plans" / "rect_after_print.png").exists()
+    # T248: default strategy is the fixed raster with ≤ 50 µm pitch and the anchor ring first
+    assert script.STRATEGY == "ring_grid" and script.STEP_UM == 50.0
+    assert plans[0].strategy == "ring_grid" and plans[0].group["plan_generator"]["step_um"] == 50.0
+    assert plans[0].roles[0] == "ring"
     assert script.run(folder, seed=5, n_frames=2, confirm=lambda message: False, backend=dummy_backend) == []
     assert dhm_count() == before                                              # cancelled: nothing captured
     result, = script.run(folder, seed=5, n_frames=2, confirm=lambda message: True, backend=dummy_backend)

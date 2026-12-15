@@ -4,8 +4,11 @@ from pathlib import Path
 
 import pytest
 
+import numpy as np
+
 from nanofactorysystem.measurement import (PlanSettings, background_group, coverage, default_jitter_um, dhm_fov_um,
-                                           plan_group, positions_xy)
+                                           plan_grid, plan_group, positions_xy)
+from nanofactorysystem.measurement.plan import _samples
 
 CONTRACTS = Path(__file__).parents[1] / "storage" / "data" / "contracts"
 MATERIAL = json.loads((CONTRACTS / "GroupSpec.example.json").read_text("utf-8"))["structure"]["material"]
@@ -98,3 +101,67 @@ def test_l_shaped_footprint_is_covered():
 def test_matches_the_contract_when_dhmconnect_is_installed():
     schemas = pytest.importorskip("dhmconnect.schemas")
     schemas.validate(plan(square(0, 0, 300), seed=3, settings=PlanSettings(jitter_um=1.0)), "GroupSpec")
+
+
+# ------------------------------------------------------------------ T248: fixed raster, fast coverage
+def grid(footprint, step_um=50.0, fov_um=85.0, **kwargs):
+    kwargs.setdefault("settings", PlanSettings())
+    return plan_grid(footprint, fov_um=fov_um, step_um=step_um, z_um=32.5, structure_id="s", layer_index=None,
+                     material=MATERIAL, created_utc="2026-12-15T00:00:00Z", **kwargs)
+
+
+def test_ring_grid_of_a_2050_um_structure_has_1764_positions_ring_first():
+    footprint = square(0, 0, 2050)
+    group = grid(footprint, n_frames=15)
+    roles = [p["role"] for p in group["positions"]]
+    assert len(roles) == 42 * 42 and roles.count("ring") == 4 * 41 and roles.count("inner") == 40 * 40
+    assert roles.index("inner") == roles.count("ring")                      # the whole ring comes first
+    xy = np.asarray(positions_xy(group))
+    ring = xy[:164]
+    assert np.all(np.isclose(np.abs(ring).max(axis=1), 1025.0))             # ring centres on the bounding box
+    assert len({tuple(p) for p in xy.round(6)}) == len(xy)                  # no position twice
+    assert group["positions"][0]["n_frames"] == 15
+    generator = group["plan_generator"]
+    assert generator["strategy"] == "ring_grid" and generator["step_um"] == 50.0
+    assert np.allclose(generator["pitch_um"], 2050 / 41)
+    assert group["stitching"]["min_coverage"] == 1
+    assert np.isclose(group["stitching"]["min_overlap_um"], 85.0 - 2050 / 41)
+    assert coverage(footprint, xy, 85.0, 6.5) >= 1
+
+
+def test_ring_grid_pitch_is_shortened_to_reach_the_edge_and_jitter_is_seeded():
+    group = grid(square(0, 0, 120), step_um=50.0)                           # 120 / 50 → 3 steps of 40 µm
+    xy = np.asarray(positions_xy(group))
+    assert len(xy) == 16 and [p["role"] for p in group["positions"]].count("ring") == 12
+    assert np.allclose(group["plan_generator"]["pitch_um"], 40.0)
+    a = grid(square(0, 0, 120), seed=3, settings=PlanSettings(jitter_um=1.0))
+    b = grid(square(0, 0, 120), seed=3, settings=PlanSettings(jitter_um=1.0))
+    assert positions_xy(a) == positions_xy(b) and a["jitter_seed"] == 3
+    assert np.abs(np.asarray(positions_xy(a)) - xy).max() <= 1.0 + 1e-9
+    one = grid(square(0, 0, 0.0))                                           # a point: one position
+    assert len(one["positions"]) == 1
+
+
+def test_ring_grid_refuses_a_step_without_overlap():
+    with pytest.raises(ValueError, match="no overlap"):
+        grid(square(0, 0, 500), step_um=72.0)                               # usable field 85 − 2 × 6.5 = 72 µm
+    with pytest.raises(ValueError, match="positive"):
+        grid(square(0, 0, 500), step_um=0.0)
+
+
+def _coverage_loop(footprint, positions, fov_um, border_band_um, step=None):
+    """ The former coverage(): one pass over all raster cells per position. """
+    x, y = _samples(footprint, step or fov_um / 20.0)
+    half = fov_um / 2.0 - border_band_um
+    counts = np.zeros(len(x), dtype=int)
+    for px, py in positions:
+        counts += (np.abs(x - px) <= half + 1e-9) & (np.abs(y - py) <= half + 1e-9)
+    return int(counts.min()) if len(x) else 0
+
+
+@pytest.mark.parametrize("footprint", [square(0, 0, 300), square(5, -3, 60),
+                                       [[[0, 0], [200, 0], [200, 60], [60, 60], [60, 200], [0, 200]]]])
+def test_fast_coverage_equals_the_former_loop(footprint):
+    rng = np.random.default_rng(1)
+    for positions in (positions_xy(plan(footprint)), rng.uniform(-50, 250, size=(40, 2)), [(1e4, 1e4)], []):
+        assert coverage(footprint, positions, FOV_63X, 6.5) == _coverage_loop(footprint, positions, FOV_63X, 6.5)

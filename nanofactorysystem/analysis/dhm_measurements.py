@@ -26,8 +26,15 @@ Capture strategies (:func:`capture_strategies`, extended with :func:`register_ca
                    substrate each, the absolute anchors), then the inner tiles with an overlap of at least
                    ``2 × border band + 10 µm``, then shifted lattices until every point is seen by
                    ``min_coverage`` (4) tiles; a seeded jitter (±1 µm 63x, ±3 µm 20x) avoids a rigid pattern.
+``ring_grid``      Fixed raster with the anchor ring first (T248), implemented by
+                   :func:`nanofactorysystem.measurement.plan.plan_grid`: lattice points on the bounding box
+                   (ring), then the inner points, pitch at most ``step_um`` (option, default 50 µm), no
+                   extra coverage lattices; for a 2050 µm structure 1764 instead of ≈ 4800 positions.
+                   Default of the lab script ``mains/dhm_measurements.py``.
 ``single_shot``    One position at the structure centre (reference for the strategy study).
 =================  ======================================================================================
+
+Options of a strategy (``ring_grid``: ``step_um``) are passed with ``strategy_options``.
 
 Positions are planned in the **stored** stage frame of the experiment and then mapped into the current
 frame with the registration (identity for ``after_print``). Z is never moved (as in
@@ -43,6 +50,7 @@ from __future__ import annotations
 
 import copy
 import json
+import inspect
 import logging
 import math
 import secrets
@@ -53,7 +61,7 @@ from typing import Callable, Mapping, Optional, Sequence, Union
 
 import numpy as np
 
-from ..measurement.plan import PlanSettings, default_jitter_um, plan_group, positions_xy
+from ..measurement.plan import PlanSettings, default_jitter_um, plan_grid, plan_group, positions_xy
 
 __all__ = [
     "DHM_MEASUREMENT_LOG", "CapturePlan", "DhmMeasurementResult", "MeasurementMode", "SampleRegistration",
@@ -260,8 +268,9 @@ def register_capture_strategy(name: str, *, replace_existing: bool = False):
     """ Decorator that registers a capture strategy under ``name``.
 
     A strategy is called as ``strategy(footprint, fov_um=, z_um=, structure_id=, material=, settings=,
-    seed=, n_frames=)`` (footprint: polygons of ``[y, x]`` vertices in stage µm) and returns a ``GroupSpec``
-    1.0 message whose positions are in the same frame as the footprint.
+    seed=, n_frames=, **options)`` (footprint: polygons of ``[y, x]`` vertices in stage µm; ``options`` are the
+    ``strategy_options`` of :func:`plan_dhm_measurements`) and returns a ``GroupSpec`` 1.0 message whose
+    positions are in the same frame as the footprint.
     """
 
     def decorator(function: CaptureStrategy) -> CaptureStrategy:
@@ -285,6 +294,15 @@ def _ring_first(footprint, *, fov_um, z_um, structure_id, material, settings, se
 
     return plan_group(footprint, fov_um=fov_um, z_um=z_um, structure_id=structure_id, layer_index=None,
                       material=material, settings=settings, seed=seed, n_frames=n_frames)
+
+
+@register_capture_strategy("ring_grid")
+def _ring_grid(footprint, *, fov_um, z_um, structure_id, material, settings, seed, n_frames,
+               step_um: float = 50.0) -> dict:
+    """ T248: fixed raster with pitch ≤ ``step_um`` (default 50 µm), anchor ring first, no extra lattices. """
+
+    return plan_grid(footprint, fov_um=fov_um, step_um=float(step_um), z_um=z_um, structure_id=structure_id,
+                     layer_index=None, material=material, settings=settings, seed=seed, n_frames=n_frames)
 
 
 @register_capture_strategy("single_shot")
@@ -398,7 +416,8 @@ def plan_dhm_measurements(source, structure: str, mode: str = "after_print", *, 
                           registration: Optional[SampleRegistration] = None,
                           size_um: Union[None, float, Sequence[float]] = None, fov_um: Optional[float] = None,
                           settings: Optional[PlanSettings] = None, seed: Optional[int] = None,
-                          n_frames: Optional[int] = None, z_um: Optional[float] = None) -> CapturePlan:
+                          n_frames: Optional[int] = None, z_um: Optional[float] = None,
+                          strategy_options: Optional[dict] = None) -> CapturePlan:
     """ Plan the DHM capture positions of one structure (nothing moves).
 
     Parameters
@@ -427,6 +446,8 @@ def plan_dhm_measurements(source, structure: str, mode: str = "after_print", *, 
         Holograms per position; default ``settings.frames_per_position``.
     z_um : float, optional
         Stage z written into the positions (not moved); default the stored z of the structure.
+    strategy_options : dict, optional
+        Keyword options of the strategy, e.g. ``{"step_um": 50.0}`` for ``ring_grid``.
 
     Returns
     -------
@@ -435,8 +456,8 @@ def plan_dhm_measurements(source, structure: str, mode: str = "after_print", *, 
     Raises
     ------
     ValueError
-        Unknown mode, strategy or structure; missing or contradicting registration; no field of view or
-        structure size.
+        Unknown mode, strategy, strategy option or structure; missing or contradicting registration; no field
+        of view or structure size.
     """
 
     modes = measurement_modes()
@@ -491,9 +512,16 @@ def plan_dhm_measurements(source, structure: str, mode: str = "after_print", *, 
     material = {"role": "resin", "name": resin.get("name", ""), "state": measurement_mode.material_state,
                 "surround": measurement_mode.surround}
     z = float(stored.center_um[2]) if z_um is None else float(z_um)
-    group = strategies[strategy](footprint, fov_um=float(fov_um), z_um=0.0 if math.isnan(z) else z,
-                                 structure_id=structure, material=material, settings=settings, seed=seed,
-                                 n_frames=n_frames)
+    function = strategies[strategy]
+    options = dict(strategy_options or {})
+    if options:
+        accepted = inspect.signature(function).parameters
+        if not any(p.kind is inspect.Parameter.VAR_KEYWORD for p in accepted.values()):
+            unknown = sorted(set(options) - set(accepted))
+            if unknown:
+                raise ValueError(f"capture strategy {strategy!r} has no option(s) {unknown}")
+    group = function(footprint, fov_um=float(fov_um), z_um=0.0 if math.isnan(z) else z, structure_id=structure,
+                     material=material, settings=settings, seed=seed, n_frames=n_frames, **options)
     stored_positions = np.asarray(positions_xy(group), dtype=float).reshape(-1, 2)
     now = registration.apply(stored_positions)
     center_now = registration.apply(np.asarray(center))
@@ -533,7 +561,8 @@ def take_dhm_measurements(experiment, structure: str, mode: str = "after_print",
                           settings: Optional[PlanSettings] = None, seed: Optional[int] = None,
                           n_frames: Optional[int] = None, backend=None, note: str = "",
                           opl_motor_um: Optional[float] = None, opl_scan: Optional[bool] = None,
-                          optimize_exposure: bool = True) -> DhmMeasurementResult:
+                          optimize_exposure: bool = True,
+                          strategy_options: Optional[dict] = None) -> DhmMeasurementResult:
     """ Take the DHM captures of one structure of an experiment in a measurement mode.
 
     The experiment is loaded, the structure found by name, the capture positions planned with the
@@ -548,7 +577,7 @@ def take_dhm_measurements(experiment, structure: str, mode: str = "after_print",
     structure : str
     mode : str
         ``"after_print"``, ``"after_development"`` or a registered special mode.
-    strategy, registration, size_um, fov_um, settings, seed, n_frames
+    strategy, registration, size_um, fov_um, settings, seed, n_frames, strategy_options
         See :func:`plan_dhm_measurements`.
     backend : optional
         Backend for opening a folder (None = real hardware, ``"dummy"`` / ``DummyBackend`` for dry runs).
@@ -582,7 +611,8 @@ def take_dhm_measurements(experiment, structure: str, mode: str = "after_print",
             return take_dhm_measurements(opened, structure, mode, strategy=strategy, registration=registration,
                                          size_um=size_um, fov_um=fov_um, settings=settings, seed=seed,
                                          n_frames=n_frames, note=note, opl_motor_um=opl_motor_um,
-                                         opl_scan=opl_scan, optimize_exposure=optimize_exposure)
+                                         opl_scan=opl_scan, optimize_exposure=optimize_exposure,
+                                         strategy_options=strategy_options)
 
     if getattr(experiment.system, "dhm_measurement", None) is None:
         raise RuntimeError("the experiment was opened without the DHM; open it with open_for_measurement() or "
@@ -602,7 +632,7 @@ def take_dhm_measurements(experiment, structure: str, mode: str = "after_print",
     z_um = current.get("Z")
     plan = plan_dhm_measurements(experiment, structure, mode, strategy=strategy, registration=registration,
                                  size_um=size_um, fov_um=fov_um, settings=settings, seed=seed, n_frames=n_frames,
-                                 z_um=z_um)
+                                 z_um=z_um, strategy_options=strategy_options)
     log.info(f"DHM measurement of {structure!r}: mode {plan.mode}, strategy {plan.strategy}, "
              f"{len(plan.positions_now_um)} positions × {plan.n_frames} frames")
 
