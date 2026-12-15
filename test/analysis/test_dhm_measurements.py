@@ -1,0 +1,255 @@
+"""DHM captures of one stored structure, nanofactorysystem.analysis.dhm_measurements (T239)."""
+import json
+import math
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from nanofactorysystem.analysis import dhm_measurements as dm
+from nanofactorysystem.analysis import (
+    DHM_MEASUREMENT_LOG, MeasurementMode, SampleRegistration, plan_dhm_measurements, read_dhm_measurement_log,
+    take_DHM_measurements, take_dhm_measurements,
+)
+from nanofactorysystem.measurement.plan import PlanSettings, coverage
+
+CENTER = (1000.0, 2000.0)
+
+
+def fake_record(cell_um=50.0, status="printed"):
+    structures = [SimpleNamespace(name="rect", status=status, center_um=(CENTER[0], CENTER[1], 20000.0)),
+                  SimpleNamespace(name="lens", status="printed", center_um=(1200.0, 2000.0, 20000.0))]
+    corners = [SimpleNamespace(name=f"corner_{p}", position=p, center_um=xy)
+               for p, xy in (("TL", (800.0, 1800.0)), ("TR", (1400.0, 1800.0)), ("BR", (1400.0, 2200.0)))]
+    return SimpleNamespace(structures=structures, objective={"key": "Zeiss 63x"},
+                           parameters={"structure_size_um": cell_um}, materials={"resin": {"name": "SZ2080"}},
+                           layout=SimpleNamespace(corners=corners, qrcode_um=(1100.0, 1750.0)))
+
+
+# ------------------------------------------------------------------ registration
+def test_marker_fit_recovers_rotation_and_translation():
+    theta, t = math.radians(1.5), np.array([35.0, -12.0])
+    r = np.array([[math.cos(theta), -math.sin(theta)], [math.sin(theta), math.cos(theta)]])
+    stored = {"TL": (0.0, 0.0), "TR": (600.0, 0.0), "BR": (600.0, 400.0)}
+    now = {k: tuple(r @ np.array(v) + t) for k, v in stored.items()}
+    registration = SampleRegistration.from_markers(stored, now)
+    assert registration.rotation_deg == pytest.approx(1.5, abs=1e-9)
+    assert registration.translation_um == pytest.approx(tuple(t), abs=1e-9)
+    assert registration.rms_um == pytest.approx(0.0, abs=1e-9) and registration.source == "markers"
+    assert registration.apply(stored["BR"]) == pytest.approx(now["BR"], abs=1e-9)
+
+
+def test_single_marker_is_translation_only_and_residual_limit():
+    registration = SampleRegistration.from_markers({"TL": (1.0, 2.0)}, {"TL": (11.0, -3.0)})
+    assert registration.rotation_deg == 0.0 and registration.translation_um == (10.0, -5.0)
+    with pytest.raises(ValueError, match="residual"):
+        SampleRegistration.from_markers({"A": (0, 0), "B": (100, 0)}, {"A": (0, 0), "B": (120, 0)}, max_rms_um=1.0)
+    with pytest.raises(ValueError, match="no common marker"):
+        SampleRegistration.from_markers({"A": (0, 0)}, {"B": (0, 0)})
+
+
+def test_experiment_markers_by_position_name_or_qr():
+    record = fake_record()
+    shift = (5.0, -7.0)
+    now = {"TL": (805.0, 1793.0), "corner_TR": (1405.0, 1793.0), "QR": (1105.0, 1743.0)}
+    registration = SampleRegistration.from_experiment_markers(record, now)
+    assert registration.translation_um == pytest.approx(shift, abs=1e-9)
+    assert registration.rotation_deg == pytest.approx(0.0, abs=1e-9)
+    with pytest.raises(ValueError, match="unknown markers"):
+        SampleRegistration.from_experiment_markers(record, {"XX": (0.0, 0.0)})
+
+
+# ------------------------------------------------------------------ plan
+def test_after_print_small_structure_rings_around_the_stored_centre():
+    plan = plan_dhm_measurements(fake_record(), "rect", "after_print", fov_um=85.0, seed=7)
+    assert plan.mode == "after_print" and plan.strategy == "ring_first"
+    assert plan.registration.is_identity and plan.center_now_um == CENTER
+    assert len(plan.positions_now_um) >= 9 and plan.roles[-1] == "center"
+    # step 10 % of the field of view, jitter ±1 µm (63x start value)
+    offsets = np.asarray(plan.offsets_um)
+    assert np.abs(offsets).max() <= 8.5 + 1.0 + 1e-9
+    assert plan.group["jitter_seed"] == 7 and plan.n_frames == 10 and plan.footprint_source == "grid_cell"
+    again = plan_dhm_measurements(fake_record(), "rect", "after_print", fov_um=85.0, seed=7)
+    assert again.positions_now_um == plan.positions_now_um                  # reproduced from the seed
+    assert plan.group["structure"]["material"] == {"role": "resin", "name": "SZ2080", "state": "cured_in_resin",
+                                                   "surround": "resin"}
+
+
+def test_large_structure_ring_first_then_inner_with_coverage():
+    plan = plan_dhm_measurements(fake_record(), "rect", "after_print", fov_um=85.0, size_um=(200.0, 160.0),
+                                 settings=PlanSettings())
+    roles = plan.roles
+    assert roles[0] == "ring" and "inner" in roles
+    assert roles.index("inner") > max(i for i, r in enumerate(roles) if r == "ring")    # ring tiles first
+    # every ring tile centre lies on the bounding box of the structure (≈ 50 % substrate)
+    for (x, y), role in zip(plan.positions_now_um, roles):
+        if role == "ring":
+            assert math.isclose(abs(x - CENTER[0]), 100.0) or math.isclose(abs(y - CENTER[1]), 80.0)
+    assert coverage(plan.footprint_um, plan.positions_now_um, 85.0, plan.border_band_um) >= 4
+    assert plan.footprint_source == "size_um" and plan.seed is None
+
+
+def test_after_development_needs_a_registration_and_moves_every_position():
+    record = fake_record()
+    with pytest.raises(ValueError, match="SampleRegistration"):
+        plan_dhm_measurements(record, "rect", "after_development", fov_um=85.0)
+    with pytest.raises(ValueError, match="has not moved"):
+        plan_dhm_measurements(record, "rect", "after_print", fov_um=85.0,
+                              registration=SampleRegistration.from_shift(1.0, 0.0))
+    stored = plan_dhm_measurements(record, "rect", "after_print", fov_um=85.0, seed=3)
+    moved = plan_dhm_measurements(record, "rect", "after_development", fov_um=85.0, seed=3,
+                                  registration=SampleRegistration.from_shift(250.0, -40.0))
+    assert np.asarray(moved.positions_now_um) - np.asarray(stored.positions_now_um) == pytest.approx(
+        np.tile([250.0, -40.0], (len(stored.positions_now_um), 1)), abs=1e-9)
+    assert moved.offsets_um == stored.offsets_um                             # same pattern, other place
+    assert moved.group["structure"]["material"]["surround"] == "air"
+
+
+def test_rotated_registration_keeps_the_pattern_rigid():
+    registration = SampleRegistration(rotation_deg=90.0, translation_um=(0.0, 0.0), source="markers")
+    plan = plan_dhm_measurements(fake_record(), "rect", "after_development", fov_um=85.0,
+                                 registration=registration, settings=PlanSettings())
+    assert plan.center_now_um == pytest.approx((-CENTER[1], CENTER[0]))
+    distances = np.linalg.norm(np.asarray(plan.offsets_um), axis=1)
+    stored = np.asarray(dm.positions_xy(plan.group)) - np.asarray(CENTER)
+    assert distances == pytest.approx(np.linalg.norm(stored, axis=1), abs=1e-9)
+
+
+def test_errors_name_what_exists(test_config):
+    record = fake_record()
+    with pytest.raises(ValueError, match="structures: \\['lens', 'rect'\\]"):
+        plan_dhm_measurements(record, "missing", "after_print")
+    with pytest.raises(ValueError, match="unknown measurement mode"):
+        plan_dhm_measurements(record, "rect", "after_lunch")
+    with pytest.raises(ValueError, match="unknown capture strategy"):
+        plan_dhm_measurements(record, "rect", "after_print", strategy="spiral")
+    record.parameters = {}
+    with pytest.raises(ValueError, match="size_um"):
+        plan_dhm_measurements(record, "rect", "after_print")
+    # the DHM field of view comes from the objective (63x: 85 µm) when it is not given
+    assert plan_dhm_measurements(fake_record(), "rect", "after_print").fov_um == 85.0
+
+
+def test_single_shot_and_registered_special_mode_and_strategy(monkeypatch):
+    monkeypatch.setattr(dm, "_MODES", dict(dm._MODES))
+    monkeypatch.setattr(dm, "_STRATEGIES", dict(dm._STRATEGIES))
+    single = plan_dhm_measurements(fake_record(), "rect", "after_print", fov_um=85.0, strategy="single_shot",
+                                   settings=PlanSettings())
+    assert single.positions_now_um == [CENTER] and single.roles == ["single"]
+
+    @dm.register_capture_strategy("cross")
+    def cross(footprint, *, fov_um, z_um, structure_id, material, settings, seed, n_frames):
+        group = dm.plan_group(footprint, fov_um=fov_um, z_um=z_um, structure_id=structure_id, layer_index=None,
+                              material=material, settings=settings, n_frames=n_frames, single_shot=True)
+        x, y = dm.positions_xy(group)[0]
+        group["positions"] = [{"tile_index": i, "planned_um": {"x": x + dx, "y": y + dy, "z": z_um},
+                               "role": "cross", "n_frames": 3} for i, (dx, dy) in enumerate([(0, 0), (5, 0), (0, 5)])]
+        return group
+
+    dm.register_measurement_mode(MeasurementMode("remounted_in_resin", "moved, still in resin", True, "resin",
+                                                 "cured_in_resin", strategy="cross"))
+    with pytest.raises(ValueError, match="exists"):
+        dm.register_measurement_mode(MeasurementMode("after_print", "", False, "resin", "cured_in_resin"))
+    plan = plan_dhm_measurements(fake_record(), "rect", "remounted_in_resin", fov_um=85.0,
+                                 registration=SampleRegistration.from_shift(1.0, 1.0))
+    assert plan.strategy == "cross" and plan.n_frames == 3
+    assert plan.offsets_um == [(0.0, 0.0), (5.0, 0.0), (0.0, 5.0)]
+
+
+def test_plot_capture_plan_headless():
+    plan = plan_dhm_measurements(fake_record(), "rect", "after_development", fov_um=85.0, size_um=150.0,
+                                 registration=SampleRegistration.from_shift(10.0, 0.0), settings=PlanSettings())
+    ax = dm.plot_capture_plan(plan)
+    assert "after_development" in ax.get_title() and len(ax.patches) == 1 + 2 * len(plan.positions_now_um)
+    dm.plot_capture_plan(plan, frame="stored", tiles=False)
+    with pytest.raises(ValueError):
+        dm.plot_capture_plan(plan, frame="other")
+
+
+# ------------------------------------------------------------------ capture (fake experiment)
+class FakeExperiment:
+    def __init__(self, path, recipes=None, dhm=True):
+        self.path = path
+        self.dhm_recipes = recipes
+        self.record = fake_record()
+        self.record.captures = []
+        self.calls = []
+        self.system = SimpleNamespace(dhm_measurement=object() if dhm else None,
+                                      current_pos=lambda: {"X": 0.0, "Y": 0.0, "Z": 19990.0})
+        self.store = SimpleNamespace(read=self._read)
+
+    def _read(self, include_captures=True):
+        return self.record
+
+    def measure(self, coordinate, *, structure, phase, dhm_image_count, offsets_um):
+        self.calls.append((coordinate, structure, phase, dhm_image_count, offsets_um))
+        start = len(self.record.captures)
+        self.record.captures += [SimpleNamespace(capture_id=f"c{start + i}") for i in range(len(offsets_um))]
+
+
+def test_take_measurements_moves_through_measure_and_logs(tmp_path):
+    experiment = FakeExperiment(tmp_path)
+    experiment.record.captures = [SimpleNamespace(capture_id="old")]
+    result = take_DHM_measurements(experiment, "rect", "after_development", fov_um=85.0, seed=1,
+                                   registration=SampleRegistration.from_shift(100.0, 50.0), note="first try")
+    assert take_DHM_measurements is take_dhm_measurements
+    (coordinate, structure, phase, frames, offsets), = experiment.calls
+    assert coordinate == pytest.approx({"X": 1.1, "Y": 2.05}) and structure == "rect" and phase == "after"
+    assert frames == 10 and offsets == result.plan.offsets_um and len(offsets) >= 9
+    assert "old" not in result.capture_ids and len(result.capture_ids) == len(offsets)
+    assert result.z_um == 19990.0 and result.plan.group["positions"][0]["planned_um"]["z"] == 19990.0
+    entry, = read_dhm_measurement_log(tmp_path)
+    assert entry == json.loads((tmp_path / DHM_MEASUREMENT_LOG).read_text(encoding="utf-8"))
+    assert entry["mode"] == "after_development" and entry["surround"] == "air" and entry["note"] == "first try"
+    assert entry["plan"]["registration"]["translation_um"] == [100.0, 50.0]
+    assert entry["capture_ids"] == result.capture_ids
+
+
+def test_take_measurements_refuses_without_dhm_or_with_a_group_recipe(tmp_path):
+    from nanofactorysystem.measurement import DhmRecipe, RecipeSet
+    with pytest.raises(RuntimeError, match="does not use the DHM"):
+        take_dhm_measurements(FakeExperiment(tmp_path, dhm=False), "rect", fov_um=85.0)
+    grouped = RecipeSet(default=DhmRecipe(mode="products", group={"fov_um": 85.0, "size_um": [50.0, 50.0]}))
+    with pytest.raises(ValueError, match="own group"):
+        take_dhm_measurements(FakeExperiment(tmp_path, recipes=grouped), "rect", fov_um=85.0)
+    with pytest.raises(ValueError, match="'off'"):
+        take_dhm_measurements(FakeExperiment(tmp_path, recipes=RecipeSet(default=DhmRecipe(mode="off"))), "rect",
+                              fov_um=85.0)
+    assert read_dhm_measurement_log(tmp_path) == []
+
+
+# ------------------------------------------------------------------ dry run
+@pytest.mark.slow
+def test_dry_run_after_print_and_after_development(test_config, dummy_backend, no_sleep, tmp_path):
+    import matplotlib
+    matplotlib.use("Agg")
+    from nanofactorysystem.aerobasic.programs.drawings.lines import Rectangle3D
+    from nanofactorysystem.devices.coordinate_system import Point2D, Point3D
+    from nanofactorysystem.experiment_spec import ExperimentSpec, StructureSpec, run_experiment
+    from nanofactorysystem.storage import ExperimentStore
+
+    spec = ExperimentSpec(name="dhm_measurements", objective="Zeiss 20x", center=Point2D(1310, 19500), grid=(1, 1),
+                          skip_corner=True, dhm_usage=True,
+                          structures=[StructureSpec("rect", Rectangle3D(Point3D(0, 0, -1), 20, 20, 2, hatch_size=2.0,
+                                                                        slice_size=1.0, velocity=1000,
+                                                                        acceleration=500))])
+    folder = run_experiment(spec, user="Test", resin_edges=[[5720, 22330], [-3333, 22420], [1660, 17212],
+                                                            [1200, 27190]],
+                            path=tmp_path / "out", backend=dummy_backend, plane=dummy_backend.world.sample.plane(),
+                            show_plot=False)
+    printed = take_dhm_measurements(folder, "rect", "after_print", backend=dummy_backend, seed=11, n_frames=2)
+    shift = SampleRegistration.from_shift(30.0, -20.0)
+    developed = take_dhm_measurements(folder, "rect", "after_development", backend=dummy_backend, seed=11,
+                                      n_frames=2, registration=shift)
+
+    captures = {c.capture_id: c for c in ExperimentStore.open(folder).read().captures}
+    for result in (printed, developed):
+        dhm = [captures[i] for i in result.capture_ids if captures[i].kind == "dhm"]
+        assert len(dhm) == len(result.plan.positions_now_um) >= 9
+        assert {c.phase for c in dhm} == {"after"} and {c.image_count for c in dhm} == {2}
+        for capture, (x, y) in zip(sorted(dhm, key=lambda c: c.image_index), result.plan.positions_now_um):
+            assert capture.commanded_um[0] == pytest.approx(x, abs=1e-3)
+            assert capture.commanded_um[1] == pytest.approx(y, abs=1e-3)
+    moved = np.asarray(developed.plan.positions_now_um) - np.asarray(printed.plan.positions_now_um)
+    assert moved == pytest.approx(np.tile([30.0, -20.0], (len(moved), 1)), abs=1e-9)
+    assert [e["mode"] for e in read_dhm_measurement_log(folder)] == ["after_print", "after_development"]

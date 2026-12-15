@@ -4439,3 +4439,35 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `test_hollow_rect_chain.py`, `test_hollow_rect_models.py`, `test_axis_exercise_switch.py`, `test_ported_scripts.py` (incl. slow dry run): 55 passed. Full `-m "not slow"` suite was still running when the maintainer asked to merge and push.
 - **Commits:** `00ca9e4` feat(experiments): set the HollowRect channel length directly [T238]; `docs(todo): log T238 HollowRect channel length [T238]`
 - **Follow-ups:** the maintainer's lab copy of `chain_hollow_rect.py` (with `OPL_VALUE`, frame counts 15 / 15 / 15) is not in the repository; merge it with this change.
+
+### 2026-12-15 10:36 CET — [T239] DHM captures of a stored structure by mode and strategy
+- **Status:** done (strategy study and open points in T240)
+- **Changes:**
+  - `nanofactorysystem/analysis/__init__.py` (new): exports of the new subpackage
+  - `nanofactorysystem/analysis/dhm_measurements.py` (new): `take_dhm_measurements` / `take_DHM_measurements`, `plan_dhm_measurements`, `CapturePlan`, `DhmMeasurementResult`, `SampleRegistration` (identity, shift, rigid marker fit, stored corner / QR markers), mode registry (`after_print`, `after_development`), strategy registry (`ring_first` = SA6 / M3 via `plan_group`, `single_shot`), `dhm_measurements.jsonl` log, `plot_capture_plan`
+  - `test/analysis/test_dhm_measurements.py` (new): 13 tests (registration, plans of both modes, large structure ring first + coverage, refusals, special mode and strategy, plot, fake-experiment capture and log, slow dry run of both modes)
+  - `test/README.md`: row for the new test module
+  - `CLAUDE.md`: architecture paragraph "DHM measurements of stored structures"
+  - `TODO.md`: T239 to Done; new T240 (strategy study, open decisions), T241 (conflict markers in `chain_hollow_rect.py`, found during T239)
+  - `_system/OPERATION_CHANGES(.de).md`, `_system/TODO_SUMMARY(.de).md` (outside the repository): T239 entry
+- **Tests:** `test/analysis/test_dhm_measurements.py` 13 passed (incl. slow dry run). Full `-m "not slow"`: 1123 passed, 15 skipped, 2 failed + 12 errors, all from the merge-conflict markers committed in `mains/Experiments/hollow_rect/chain_hollow_rect.py` (`72768f4`, on `main_HR` before this branch; T241); no other failure.
+- **Commits:** `4e7bc89` feat(analysis): take DHM captures of a stored structure by mode [T239]; `572bbad` docs(claude): describe the DHM measurements of stored structures [T239]; `docs(todo): log T239 DHM measurements, note T240 and T241 [T239]`
+- **Follow-ups:** T240 (strategies for the study; footprint from the real extent; automatic marker location; focus after remounting; background captures; phase `developed`), T241. Observation for T240: with `min_coverage` 4 a 120 µm structure gets 25 positions and 250 × 180 µm gets 77 (63x, FOV 85 µm), and the `extra` positions are taken in lattice order, not on a short stage path.
+
+### 2026-12-15 11:21 CET — [T241] Conflict markers in the HollowRect chain resolved
+- **Status:** done
+- **Changes:**
+  - `mains/Experiments/hollow_rect/chain_hollow_rect.py`: stash conflict blocks of `72768f4` resolved to the T238 geometry (`LENGTH_UM` 60, channel 20 × 40 µm, derived wall / width / size); lab values of that commit kept (branch `fix/t241-hollow-rect-conflict`)
+  - `test/integration/test_hollow_rect_chain.py`: the refusal test sets `POSITIONS_CONFIRMED = False` itself (the lab copy carries True) (same branch)
+  - `TODO.md`: T241 to Done; maintainer answers of 2026-12-15 added to T240 (this branch)
+- **Tests:** `test_hollow_rect_chain.py`, `test_hollow_rect_models.py`, `test_axis_exercise_switch.py` incl. slow: 26 passed after the fix (before: 12 errors, 2 failures).
+- **Commits:** `51d38c0` fix(experiments): resolve the conflict markers in the HollowRect chain [T241]; `0ea9cda` test(experiments): set POSITIONS_CONFIRMED in the refusal test [T241]; `docs(todo): log T241, record the T240 answers [T241, T240]`
+- **Follow-ups:** none for T241; T240 waits for the strategies of the maintainer.
+
+### 2026-12-15 11:36 CET — [T240, T242] Maintainer answers on footprint, orientation, focus, position storage
+- **Status:** done (documentation only)
+- **Changes:**
+  - `TODO.md`: T240 gets the answers of 2026-12-15 (grid cell stays the footprint for now, reflection about x / y / both decided by the double corner, focus at the marker corrected by the marker height); new T242 (z = 0 projection of every sliced structure as footprint)
+- **Tests:** none (documentation only)
+- **Commits:** `docs(todo): record footprint, orientation and focus answers, add T242 [T240, T242]`
+- **Follow-ups:** T240 waits for the strategies; T242.

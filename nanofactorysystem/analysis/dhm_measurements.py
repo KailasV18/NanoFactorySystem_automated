@@ -1,0 +1,681 @@
+"""DHM captures of one printed structure of a stored experiment (T239).
+
+:func:`take_dhm_measurements` (alias :func:`take_DHM_measurements`, the name the maintainer asked for) loads an
+experiment, finds a structure by name, works out where the structure is now and takes its DHM captures
+with a capture strategy. :func:`plan_dhm_measurements` does everything except moving and capturing, so a
+plan can be checked (and drawn with :func:`plot_capture_plan`) from the experiment file alone.
+
+Measurement modes (:func:`measurement_modes`, extended with :func:`register_measurement_mode`)
+
+=====================  ==================================================================================
+``after_print``        Right after printing, same mount: the stored stage coordinates are used directly
+                       (the sample has not moved). Surround = liquid resin, structure ``cured_in_resin``.
+``after_development``  The developed sample was remounted: a :class:`SampleRegistration` (stored stage
+                       frame → current stage frame, from an operator shift or from measured corner
+                       markers) is required; without one the call is refused (no silent default).
+                       Surround = air, structure ``cured_developed``.
+=====================  ==================================================================================
+
+Capture strategies (:func:`capture_strategies`, extended with :func:`register_capture_strategy`)
+
+=================  ======================================================================================
+``ring_first``     Default of every mode. Decisions SA6 and M3 of the master plan, implemented by
+                   :func:`nanofactorysystem.measurement.plan.plan_group`: small structures get at least
+                   ``min_positions`` (9) positions on square rings with a step of 10 % of the DHM field of
+                   view; large structures get a ring of tiles centred on the bounding box (≈ 50 %
+                   substrate each, the absolute anchors), then the inner tiles with an overlap of at least
+                   ``2 × border band + 10 µm``, then shifted lattices until every point is seen by
+                   ``min_coverage`` (4) tiles; a seeded jitter (±1 µm 63x, ±3 µm 20x) avoids a rigid pattern.
+``single_shot``    One position at the structure centre (reference for the strategy study).
+=================  ======================================================================================
+
+Positions are planned in the **stored** stage frame of the experiment and then mapped into the current
+frame with the registration (identity for ``after_print``). Z is never moved (as in
+:meth:`Experiment.measure`); after remounting the operator sets the focus before the call.
+
+Captures go through :meth:`Experiment.measure` (legacy DHM path or the DHM service without ``group``)
+with phase ``"after"``; every call appends one line to ``dhm_measurements.jsonl`` in the experiment folder
+(mode, strategy, plan, registration, capture ids), the source of the later strategy comparison. The
+capture records keep their commanded and actual stage positions as usual.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import math
+import secrets
+import time
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Callable, Mapping, Optional, Sequence, Union
+
+import numpy as np
+
+from ..measurement.plan import PlanSettings, default_jitter_um, plan_group, positions_xy
+
+__all__ = [
+    "DHM_MEASUREMENT_LOG", "CapturePlan", "DhmMeasurementResult", "MeasurementMode", "SampleRegistration",
+    "capture_strategies", "measurement_modes", "plan_dhm_measurements", "plot_capture_plan",
+    "read_dhm_measurement_log", "register_capture_strategy", "register_measurement_mode", "take_DHM_measurements",
+    "take_dhm_measurements",
+]
+
+log = logging.getLogger(__name__)
+
+#: File in the experiment folder with one JSON line per call of :func:`take_dhm_measurements`.
+DHM_MEASUREMENT_LOG = "dhm_measurements.jsonl"
+
+#: Default largest RMS residual of a marker registration in µm (start value, to be confirmed in the lab).
+DEFAULT_MAX_REGISTRATION_RMS_UM = 3.0
+
+
+# ====================================================================== registration
+@dataclass(frozen=True)
+class SampleRegistration:
+    """ Rigid transform from the stored stage frame of an experiment to the current stage frame.
+
+    ``now = R(rotation_deg) · stored + translation_um`` (x, y in µm). The identity is the registration of
+    ``after_print`` (the sample has not moved).
+
+    Parameters
+    ----------
+    rotation_deg : float
+        Rotation, counter-clockwise in the (x, y) stage plane.
+    translation_um : (float, float)
+    source : str
+        ``"identity"``, ``"shift"`` or ``"markers"``.
+    rms_um : float, optional
+        RMS residual of a marker fit.
+    markers : dict
+        Per marker ``{"stored_um", "now_um", "residual_um"}`` of a marker fit.
+    """
+
+    rotation_deg: float = 0.0
+    translation_um: tuple[float, float] = (0.0, 0.0)
+    source: str = "identity"
+    rms_um: Optional[float] = None
+    markers: dict = field(default_factory=dict)
+
+    @classmethod
+    def identity(cls) -> "SampleRegistration":
+        """ No movement (``after_print``). """
+
+        return cls()
+
+    @classmethod
+    def from_shift(cls, dx_um: float, dy_um: float) -> "SampleRegistration":
+        """ Pure translation given by the operator: marker position now minus marker position in the file. """
+
+        return cls(0.0, (float(dx_um), float(dy_um)), "shift")
+
+    @classmethod
+    def from_markers(cls, stored_um: Mapping[str, Sequence[float]], now_um: Mapping[str, Sequence[float]], *,
+                     rotation: bool = True,
+                     max_rms_um: Optional[float] = DEFAULT_MAX_REGISTRATION_RMS_UM) -> "SampleRegistration":
+        """ Least-squares rigid fit from markers seen in both frames.
+
+        Parameters
+        ----------
+        stored_um, now_um : mapping name → (x, y)
+            Marker positions in the stored and in the current stage frame; only common names are used.
+        rotation : bool
+            Fit a rotation (needs ≥ 2 markers); False or a single marker fits a translation only.
+        max_rms_um : float, optional
+            Refuse a fit whose RMS residual is larger; None accepts every fit.
+
+        Raises
+        ------
+        ValueError
+            No common marker, or the residual is above ``max_rms_um``.
+        """
+
+        names = [name for name in stored_um if name in now_um]
+        if not names:
+            raise ValueError(f"no common marker: stored {sorted(stored_um)}, measured {sorted(now_um)}")
+        p = np.asarray([stored_um[name][:2] for name in names], dtype=float)
+        q = np.asarray([now_um[name][:2] for name in names], dtype=float)
+        pc, qc = p.mean(axis=0), q.mean(axis=0)
+        theta = 0.0
+        if rotation and len(names) >= 2:
+            h = (p - pc).T @ (q - qc)
+            theta = math.atan2(h[0, 1] - h[1, 0], h[0, 0] + h[1, 1])
+        r = _rotation(theta)
+        t = qc - r @ pc
+        residuals = q - (p @ r.T + t)
+        rms = float(np.sqrt(np.mean(np.sum(residuals ** 2, axis=1))))
+        markers = {name: {"stored_um": [float(v) for v in p[i]], "now_um": [float(v) for v in q[i]],
+                          "residual_um": [float(v) for v in residuals[i]]} for i, name in enumerate(names)}
+        if max_rms_um is not None and rms > max_rms_um:
+            raise ValueError(f"marker registration residual {rms:.2f} µm exceeds {max_rms_um:g} µm: check the "
+                             f"marker positions {markers}")
+        return cls(math.degrees(theta), (float(t[0]), float(t[1])), "markers", rms, markers)
+
+    @classmethod
+    def from_experiment_markers(cls, record, now_um: Mapping[str, Sequence[float]], **kwargs) -> "SampleRegistration":
+        """ :meth:`from_markers` with the stored corner markers of an experiment.
+
+        Parameters
+        ----------
+        record : ExperimentRecord
+        now_um : mapping
+            Current marker positions by corner position (``"TL"``, ``"TR"``, ``"BR"``, ``"BL"``), by the
+            corner's structure name, or ``"QR"`` for the QR code.
+        """
+
+        layout = getattr(record, "layout", None)
+        if layout is None:
+            raise ValueError("the experiment file has no layout: no stored marker positions")
+        stored = {}
+        for corner in layout.corners:
+            position = tuple(float(v) for v in corner.center_um[:2])
+            stored[corner.position] = position
+            stored[corner.name] = position
+        if layout.qrcode_um is not None:
+            stored["QR"] = tuple(float(v) for v in layout.qrcode_um[:2])
+        unknown = sorted(set(now_um) - set(stored))
+        if unknown:
+            raise ValueError(f"unknown markers {unknown}; stored markers: {sorted(stored)}")
+        return cls.from_markers({k: stored[k] for k in now_um}, now_um, **kwargs)
+
+    @property
+    def is_identity(self) -> bool:
+        """ True if nothing moves. """
+
+        return self.rotation_deg == 0.0 and tuple(self.translation_um) == (0.0, 0.0)
+
+    def apply(self, points_um) -> np.ndarray:
+        """ Map ``(n, 2)`` (or one ``(2,)``) stored stage positions into the current frame. """
+
+        points = np.asarray(points_um, dtype=float)
+        r = _rotation(math.radians(self.rotation_deg))
+        return points @ r.T + np.asarray(self.translation_um, dtype=float)
+
+    def to_dict(self) -> dict:
+        """ JSON-serialisable form. """
+
+        return {"rotation_deg": float(self.rotation_deg), "translation_um": [float(v) for v in self.translation_um],
+                "source": self.source, "rms_um": self.rms_um, "markers": self.markers}
+
+
+def _rotation(theta_rad: float) -> np.ndarray:
+    c, s = math.cos(theta_rad), math.sin(theta_rad)
+    return np.array([[c, -s], [s, c]])
+
+
+# ====================================================================== modes and strategies
+@dataclass(frozen=True)
+class MeasurementMode:
+    """ When and on which mount a structure is measured.
+
+    Parameters
+    ----------
+    name : str
+    description : str
+    needs_registration : bool
+        True if the sample was moved since printing (a :class:`SampleRegistration` is required).
+    surround : str
+        Medium around the structure (``"resin"`` or ``"air"``), recorded for the reconstruction (G4).
+    material_state : str
+        State of the structure material (``cured_in_resin``, ``cured_developed``, G7).
+    strategy : str
+        Default capture strategy of the mode.
+    phase : str
+        ``CaptureRecord.phase`` of the captures (the stored phases are ``before`` / ``layer`` / ``after``).
+    """
+
+    name: str
+    description: str
+    needs_registration: bool
+    surround: str
+    material_state: str
+    strategy: str = "ring_first"
+    phase: str = "after"
+
+
+_MODES: dict[str, MeasurementMode] = {}
+
+#: ``strategy(footprint, *, fov_um, z_um, structure_id, material, settings, seed, n_frames) -> GroupSpec``
+CaptureStrategy = Callable[..., dict]
+_STRATEGIES: dict[str, CaptureStrategy] = {}
+
+
+def register_measurement_mode(mode: MeasurementMode, *, replace_existing: bool = False) -> MeasurementMode:
+    """ Add a measurement mode (special modes); a known name is refused unless ``replace_existing``. """
+
+    if mode.name in _MODES and not replace_existing:
+        raise ValueError(f"measurement mode {mode.name!r} exists")
+    _MODES[mode.name] = mode
+    return mode
+
+
+def measurement_modes() -> dict[str, MeasurementMode]:
+    """ The registered measurement modes by name. """
+
+    return dict(_MODES)
+
+
+def register_capture_strategy(name: str, *, replace_existing: bool = False):
+    """ Decorator that registers a capture strategy under ``name``.
+
+    A strategy is called as ``strategy(footprint, fov_um=, z_um=, structure_id=, material=, settings=,
+    seed=, n_frames=)`` (footprint: polygons of ``[y, x]`` vertices in stage µm) and returns a ``GroupSpec``
+    1.0 message whose positions are in the same frame as the footprint.
+    """
+
+    def decorator(function: CaptureStrategy) -> CaptureStrategy:
+        if name in _STRATEGIES and not replace_existing:
+            raise ValueError(f"capture strategy {name!r} exists")
+        _STRATEGIES[name] = function
+        return function
+
+    return decorator
+
+
+def capture_strategies() -> dict[str, CaptureStrategy]:
+    """ The registered capture strategies by name. """
+
+    return dict(_STRATEGIES)
+
+
+@register_capture_strategy("ring_first")
+def _ring_first(footprint, *, fov_um, z_um, structure_id, material, settings, seed, n_frames) -> dict:
+    """ SA6 / M3: rings (small) or anchor ring + inner tiles + coverage lattices (large), seeded jitter. """
+
+    return plan_group(footprint, fov_um=fov_um, z_um=z_um, structure_id=structure_id, layer_index=None,
+                      material=material, settings=settings, seed=seed, n_frames=n_frames)
+
+
+@register_capture_strategy("single_shot")
+def _single_shot(footprint, *, fov_um, z_um, structure_id, material, settings, seed, n_frames) -> dict:
+    """ One position at the centre of the footprint. """
+
+    return plan_group(footprint, fov_um=fov_um, z_um=z_um, structure_id=structure_id, layer_index=None,
+                      material=material, settings=settings, seed=seed, n_frames=n_frames, single_shot=True)
+
+
+register_measurement_mode(MeasurementMode(
+    "after_print", "right after printing on the same mount; stored stage coordinates", needs_registration=False,
+    surround="resin", material_state="cured_in_resin"))
+register_measurement_mode(MeasurementMode(
+    "after_development", "developed sample remounted; positions through a SampleRegistration",
+    needs_registration=True, surround="air", material_state="cured_developed"))
+
+
+# ====================================================================== plan
+@dataclass
+class CapturePlan:
+    """ Capture positions of one structure in one mode (result of :func:`plan_dhm_measurements`).
+
+    Attributes
+    ----------
+    experiment_path : str
+    structure : str
+    mode : str
+    strategy : str
+    objective : str
+    fov_um, border_band_um : float
+        DHM field of view and the tile border the stitching does not use.
+    center_stored_um, center_now_um : (float, float)
+        Structure centre in the stored and in the current stage frame.
+    footprint_um : list of polygons
+        ``[y, x]`` vertices in the stored frame.
+    footprint_source : str
+        ``"size_um"`` (given) or ``"grid_cell"`` (the experiment's cell, conservative).
+    group : dict
+        ``GroupSpec`` of the strategy in the stored frame (roles, jitter seed, plan settings).
+    positions_now_um : list of (float, float)
+        Capture positions in the current frame, in capture order.
+    n_frames : int
+        Holograms per position.
+    seed : int or None
+    registration : SampleRegistration
+    """
+
+    experiment_path: str
+    structure: str
+    mode: str
+    strategy: str
+    objective: str
+    fov_um: float
+    border_band_um: float
+    center_stored_um: tuple[float, float]
+    center_now_um: tuple[float, float]
+    footprint_um: list
+    footprint_source: str
+    group: dict
+    positions_now_um: list[tuple[float, float]]
+    n_frames: int
+    seed: Optional[int]
+    registration: SampleRegistration
+
+    @property
+    def roles(self) -> list[str]:
+        """ Role of every position (``ring``, ``inner``, ``extra``, ``center``, ``single``). """
+
+        return [p["role"] for p in self.group["positions"]]
+
+    @property
+    def offsets_um(self) -> list[tuple[float, float]]:
+        """ Positions relative to the current structure centre (argument of :meth:`Experiment.measure`). """
+
+        cx, cy = self.center_now_um
+        return [(round(x - cx, 4), round(y - cy, 4)) for x, y in self.positions_now_um]
+
+    def to_dict(self) -> dict:
+        """ JSON-serialisable form (the plan part of a log line). """
+
+        values = {k: v for k, v in asdict(self).items() if k != "registration"}
+        values["registration"] = self.registration.to_dict()
+        values["roles"] = self.roles
+        values["offsets_um"] = [list(o) for o in self.offsets_um]
+        return values
+
+
+def _record_and_folder(source):
+    """ ``(ExperimentRecord, folder)`` of an Experiment, ExperimentStore, record or folder. """
+
+    from ..storage import ExperimentStore
+
+    if hasattr(source, "store") and hasattr(source, "path"):              # Experiment
+        return source.store.read(include_captures=False), Path(source.path)
+    if isinstance(source, ExperimentStore):
+        return source.read(include_captures=False), Path(source.folder)
+    if isinstance(source, (str, Path)):
+        store = ExperimentStore.open(Path(source))
+        return store.read(include_captures=False), Path(source)
+    return source, Path(getattr(source, "path", "") or ".")              # ExperimentRecord
+
+
+def _rectangle(center, width, height) -> list:
+    x, y = center
+    return [[[y - height / 2, x - width / 2], [y + height / 2, x - width / 2],
+             [y + height / 2, x + width / 2], [y - height / 2, x + width / 2]]]
+
+
+def plan_dhm_measurements(source, structure: str, mode: str = "after_print", *, strategy: Optional[str] = None,
+                          registration: Optional[SampleRegistration] = None,
+                          size_um: Union[None, float, Sequence[float]] = None, fov_um: Optional[float] = None,
+                          settings: Optional[PlanSettings] = None, seed: Optional[int] = None,
+                          n_frames: Optional[int] = None, z_um: Optional[float] = None) -> CapturePlan:
+    """ Plan the DHM capture positions of one structure (nothing moves).
+
+    Parameters
+    ----------
+    source : Experiment, ExperimentStore, ExperimentRecord or path
+        The experiment (a folder is read from ``experiment.h5``).
+    structure : str
+        Structure name as stored in the experiment.
+    mode : str
+        A registered measurement mode (``after_print``, ``after_development``, …).
+    strategy : str, optional
+        A registered capture strategy; default: the mode's strategy (``ring_first``).
+    registration : SampleRegistration, optional
+        Stored → current stage frame. Required by modes with ``needs_registration``; refused (unless the
+        identity) by modes without, because those assume the sample has not moved.
+    size_um : float or (float, float), optional
+        Width and height of the structure; default: the grid cell of the experiment (conservative, the
+        ring then sees more than 50 % substrate).
+    fov_um : float, optional
+        DHM field of view; default ``dhmFovUm`` of the objective (``stitching.tiling.fields_of_view``).
+    settings : PlanSettings, optional
+        Default: the start values of M3 with the jitter of the objective.
+    seed : int, optional
+        Jitter seed; default a new random seed (stored in the plan, so the plan can be reproduced).
+    n_frames : int, optional
+        Holograms per position; default ``settings.frames_per_position``.
+    z_um : float, optional
+        Stage z written into the positions (not moved); default the stored z of the structure.
+
+    Returns
+    -------
+    CapturePlan
+
+    Raises
+    ------
+    ValueError
+        Unknown mode, strategy or structure; missing or contradicting registration; no field of view or
+        structure size.
+    """
+
+    modes = measurement_modes()
+    if mode not in modes:
+        raise ValueError(f"unknown measurement mode {mode!r} ({', '.join(modes)})")
+    measurement_mode = modes[mode]
+    strategy = strategy or measurement_mode.strategy
+    strategies = capture_strategies()
+    if strategy not in strategies:
+        raise ValueError(f"unknown capture strategy {strategy!r} ({', '.join(strategies)})")
+    if measurement_mode.needs_registration and registration is None:
+        raise ValueError(f"mode {mode!r}: the sample was moved; give a SampleRegistration (from_shift, from_markers "
+                         f"or from_experiment_markers)")
+    if not measurement_mode.needs_registration and registration is not None and not registration.is_identity:
+        raise ValueError(f"mode {mode!r} assumes the sample has not moved; a registration {registration.to_dict()} "
+                         f"contradicts it (use a mode with registration)")
+    registration = registration or SampleRegistration.identity()
+
+    record, folder = _record_and_folder(source)
+    by_name = {s.name: s for s in record.structures}
+    if structure not in by_name:
+        raise ValueError(f"no structure {structure!r} in the experiment; structures: {sorted(by_name)}")
+    stored = by_name[structure]
+    if stored.status != "printed":
+        log.warning(f"structure {structure!r} has status {stored.status!r}, not 'printed'")
+    objective = record.objective.get("key") or record.objective.get("name") or ""
+
+    if fov_um is None:
+        from ..stitching.tiling import fields_of_view
+        fov_um = fields_of_view(objective).dhm_fov_um
+        if fov_um is None:
+            raise ValueError(f"no DHM field of view for {objective!r}: give fov_um or set dhmFovUm")
+    center = (float(stored.center_um[0]), float(stored.center_um[1]))
+    if size_um is not None:
+        width, height = (float(size_um), float(size_um)) if np.isscalar(size_um) else (float(v) for v in size_um)
+        footprint, source_kind = _rectangle(center, width, height), "size_um"
+    else:
+        cell = record.parameters.get("structure_size_um")
+        if cell is None:
+            raise ValueError(f"the experiment stores no structure size: give size_um for {structure!r}")
+        footprint, source_kind = _rectangle(center, float(cell), float(cell)), "grid_cell"
+
+    if settings is None:
+        try:
+            settings = PlanSettings(jitter_um=default_jitter_um(objective))
+        except KeyError:
+            log.warning(f"no jitter start value for {objective!r}: jitter off")
+            settings = PlanSettings()
+    if seed is None and settings.jitter_um > 0:
+        seed = secrets.randbits(31)
+    resin = (record.materials or {}).get("resin") or {}
+    material = {"role": "resin", "name": resin.get("name", ""), "state": measurement_mode.material_state,
+                "surround": measurement_mode.surround}
+    z = float(stored.center_um[2]) if z_um is None else float(z_um)
+    group = strategies[strategy](footprint, fov_um=float(fov_um), z_um=0.0 if math.isnan(z) else z,
+                                 structure_id=structure, material=material, settings=settings, seed=seed,
+                                 n_frames=n_frames)
+    stored_positions = np.asarray(positions_xy(group), dtype=float).reshape(-1, 2)
+    now = registration.apply(stored_positions)
+    center_now = registration.apply(np.asarray(center))
+    return CapturePlan(
+        experiment_path=str(folder), structure=structure, mode=mode, strategy=strategy, objective=objective,
+        fov_um=float(fov_um), border_band_um=float(settings.border_band_um), center_stored_um=center,
+        center_now_um=(float(center_now[0]), float(center_now[1])), footprint_um=footprint,
+        footprint_source=source_kind, group=group, positions_now_um=[(float(x), float(y)) for x, y in now],
+        n_frames=int(group["positions"][0]["n_frames"]), seed=group.get("jitter_seed"), registration=registration)
+
+
+# ====================================================================== capture
+@dataclass
+class DhmMeasurementResult:
+    """ Outcome of :func:`take_dhm_measurements`.
+
+    Attributes
+    ----------
+    plan : CapturePlan
+    capture_ids : list of str
+        Captures stored in the experiment file by this call (DHM and, if switched on, camera).
+    z_um : float or None
+        Stage z during the captures.
+    log_file : Path
+        ``dhm_measurements.jsonl`` the call was appended to.
+    """
+
+    plan: CapturePlan
+    capture_ids: list[str]
+    z_um: Optional[float]
+    log_file: Path
+
+
+def take_dhm_measurements(experiment, structure: str, mode: str = "after_print", *,
+                          strategy: Optional[str] = None, registration: Optional[SampleRegistration] = None,
+                          size_um: Union[None, float, Sequence[float]] = None, fov_um: Optional[float] = None,
+                          settings: Optional[PlanSettings] = None, seed: Optional[int] = None,
+                          n_frames: Optional[int] = None, backend=None, note: str = "") -> DhmMeasurementResult:
+    """ Take the DHM captures of one structure of an experiment in a measurement mode.
+
+    The experiment is loaded, the structure found by name, the capture positions planned with the
+    strategy (:func:`plan_dhm_measurements`) and taken with :meth:`Experiment.measure` (stage moves in x/y,
+    z stays). Every call appends one line to ``dhm_measurements.jsonl`` in the experiment folder.
+
+    Parameters
+    ----------
+    experiment : Experiment or path
+        An open experiment, or its folder (opened with ``Experiment.parameters_from_dictionary`` on
+        ``backend`` and closed again).
+    structure : str
+    mode : str
+        ``"after_print"``, ``"after_development"`` or a registered special mode.
+    strategy, registration, size_um, fov_um, settings, seed, n_frames
+        See :func:`plan_dhm_measurements`.
+    backend : optional
+        Backend for opening a folder (None = real hardware, ``"dummy"`` / ``DummyBackend`` for dry runs).
+    note : str
+        Free text stored in the log line.
+
+    Returns
+    -------
+    DhmMeasurementResult
+
+    Raises
+    ------
+    RuntimeError
+        The experiment does not use the DHM.
+    ValueError
+        See :func:`plan_dhm_measurements`; or the experiment's DHM recipe for phase ``after`` is ``off`` or
+        plans its own ``group`` (the service would ignore these positions).
+    """
+
+    if isinstance(experiment, (str, Path)):
+        from ..experiment import Experiment
+        with Experiment(**Experiment.parameters_from_dictionary(Path(experiment)), backend=backend) as opened:
+            return take_dhm_measurements(opened, structure, mode, strategy=strategy, registration=registration,
+                                         size_um=size_um, fov_um=fov_um, settings=settings, seed=seed,
+                                         n_frames=n_frames, note=note)
+
+    if getattr(experiment.system, "dhm_measurement", None) is None:
+        raise RuntimeError("the experiment does not use the DHM (sys_args['dhm']['usage'] is False)")
+    measurement_mode = measurement_modes().get(mode)
+    phase = measurement_mode.phase if measurement_mode is not None else "after"
+    recipes = getattr(experiment, "dhm_recipes", None)
+    if recipes is not None:
+        recipe = recipes.resolve(structure, phase)
+        if recipe.mode == "off":
+            raise ValueError(f"the DHM recipe of {structure!r} in phase {phase!r} is 'off'")
+        if recipe.group:
+            raise ValueError(f"the DHM recipe of {structure!r} in phase {phase!r} plans its own group; remove "
+                             f"'group' from it so that the capture strategy {strategy or 'default'!r} is used")
+
+    current = experiment.system.current_pos()
+    z_um = current.get("Z")
+    plan = plan_dhm_measurements(experiment, structure, mode, strategy=strategy, registration=registration,
+                                 size_um=size_um, fov_um=fov_um, settings=settings, seed=seed, n_frames=n_frames,
+                                 z_um=z_um)
+    log.info(f"DHM measurement of {structure!r}: mode {plan.mode}, strategy {plan.strategy}, "
+             f"{len(plan.positions_now_um)} positions × {plan.n_frames} frames")
+
+    def capture_ids() -> set:
+        return {c.capture_id for c in experiment.store.read().captures}
+
+    before = capture_ids()
+    cx, cy = plan.center_now_um
+    experiment.measure({"X": cx / 1000.0, "Y": cy / 1000.0}, structure=structure, phase=phase,
+                       dhm_image_count=plan.n_frames, offsets_um=plan.offsets_um)
+    new = sorted(capture_ids() - before)
+
+    log_file = Path(experiment.path) / DHM_MEASUREMENT_LOG
+    entry = {"schema": "nanofactory.dhm_measurement/1", "time": time.strftime("%Y-%m-%dT%H:%M:%S"),
+             "structure": structure, "mode": plan.mode, "strategy": plan.strategy, "phase": phase,
+             "surround": measurement_mode.surround, "material_state": measurement_mode.material_state,
+             "z_um": None if z_um is None else float(z_um), "capture_ids": new, "note": note,
+             "plan": plan.to_dict()}
+    with open(log_file, "a", encoding="utf-8") as f:
+        f.write(json.dumps(entry) + "\n")
+    return DhmMeasurementResult(plan, new, None if z_um is None else float(z_um), log_file)
+
+
+#: The name the maintainer asked for (2026-12-15); same function.
+take_DHM_measurements = take_dhm_measurements
+
+
+def read_dhm_measurement_log(folder) -> list[dict]:
+    """ The lines of ``dhm_measurements.jsonl`` of an experiment folder (empty if there is none). """
+
+    path = Path(folder) / DHM_MEASUREMENT_LOG
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+# ====================================================================== drawing
+_ROLE_COLORS = {"ring": "tab:blue", "inner": "tab:green", "extra": "tab:orange", "center": "tab:red",
+                "single": "tab:red"}
+
+
+def plot_capture_plan(plan: CapturePlan, ax=None, *, frame: str = "now", tiles: bool = True):
+    """ Draw a plan: footprint, tile fields of view (usable area dashed) and the capture order.
+
+    Parameters
+    ----------
+    plan : CapturePlan
+    ax : matplotlib.axes.Axes, optional
+        New figure if None (no pyplot state is kept).
+    frame : {"now", "stored"}
+        Stage frame of the drawing.
+    tiles : bool
+        Draw the field of view of every position.
+
+    Returns
+    -------
+    matplotlib.axes.Axes
+    """
+
+    from matplotlib.figure import Figure
+    from matplotlib.patches import Polygon, Rectangle
+
+    if frame not in ("now", "stored"):
+        raise ValueError("frame must be 'now' or 'stored'")
+    if ax is None:
+        ax = Figure(figsize=(6, 6)).add_subplot()
+    registration = plan.registration if frame == "now" else SampleRegistration.identity()
+    for polygon in plan.footprint_um:
+        xy = registration.apply(np.asarray(polygon, dtype=float)[:, ::-1])
+        ax.add_patch(Polygon(xy, closed=True, facecolor="0.85", edgecolor="k", lw=1, label="footprint"))
+    positions = plan.positions_now_um if frame == "now" else positions_xy(plan.group)
+    half, usable = plan.fov_um / 2, plan.fov_um / 2 - plan.border_band_um
+    for index, ((x, y), role) in enumerate(zip(positions, plan.roles)):
+        color = _ROLE_COLORS.get(role, "k")
+        if tiles:
+            ax.add_patch(Rectangle((x - half, y - half), 2 * half, 2 * half, fill=False, edgecolor=color, lw=0.6,
+                                   alpha=0.5))
+            ax.add_patch(Rectangle((x - usable, y - usable), 2 * usable, 2 * usable, fill=False, edgecolor=color,
+                                   lw=0.6, ls="--", alpha=0.5))
+        ax.plot(x, y, "o", color=color, ms=3)
+        ax.annotate(str(index), (x, y), fontsize=6, xytext=(2, 2), textcoords="offset points")
+    ax.set_aspect("equal")
+    ax.autoscale_view()
+    ax.set_xlabel("stage x [µm]")
+    ax.set_ylabel("stage y [µm]")
+    ax.set_title(f"{plan.structure}: {plan.mode}, {plan.strategy}, {len(positions)} positions ({frame} frame)",
+                 fontsize=8)
+    return ax
+
