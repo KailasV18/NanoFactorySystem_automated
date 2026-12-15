@@ -66,6 +66,13 @@ class CaptureRecord:
         (only for captures stored outside the experiment file).
     capture_id : str, optional
         Id of the capture in the experiment file (``"0000"``, ``"0001"``, …).
+    run_id : str
+        Measurement run of ``take_dhm_measurements`` the capture belongs to (T249); empty for captures
+        taken during printing and for records written before T249.
+    series_status : str
+        State of that run (T249): ``"running"`` (set when the capture is taken; left if the process died),
+        ``"complete"``, ``"aborted"`` or ``"superseded"`` (an aborted run later repeated completely; the
+        captures are kept). Empty without ``run_id``. Only a ``"complete"`` series is the final one.
     """
 
     kind: str
@@ -81,6 +88,8 @@ class CaptureRecord:
     file: Optional[str] = None
     capture_id: Optional[str] = None
     actual_end_um: dict[str, float] = field(default_factory=dict)
+    run_id: str = ""
+    series_status: str = ""
 
     def to_dict(self) -> dict:
         """ Return the record as JSON-compatible dictionary. """

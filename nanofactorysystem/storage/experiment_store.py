@@ -13,7 +13,7 @@ import logging
 import os
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Iterator, Optional
+from typing import Iterator, Optional, Sequence
 
 import h5py
 import numpy as np
@@ -25,6 +25,8 @@ from .records import (CaptureRecord, CornerRecord, ExperimentRecord, LayoutRecor
 
 COMPRESSION = dict(compression="gzip", compression_opts=4, shuffle=True)
 TEXT = h5py.string_dtype(encoding="utf-8")
+#: States of a DHM measurement run of ``take_dhm_measurements`` stored in ``series_status`` (T249).
+SERIES_STATES = ("running", "complete", "aborted", "superseded")
 
 
 
@@ -945,6 +947,9 @@ class ExperimentStore:
             record["actual_end_um"] = _axes(capture.actual_end_um)
         else:
             record.pop("actual_end_um", None)
+        for name in ("run_id", "series_status"):                       # T249: only for measurement runs
+            if not record.get(name):
+                record.pop(name, None)
         record["commanded_um"] = [np.nan if v is None else float(v) for v in capture.commanded_um]
         record["session"] = self.session
         _set_attrs(group, {k: v for k, v in record.items() if k not in ("capture_id",)})
@@ -1041,6 +1046,29 @@ class ExperimentStore:
 
         with self._write() as f:
             f[_attr(f["capture_index"], capture_id)].attrs["actual_end_um"] = _axes(actual_end_um)
+
+    def set_series_status(self, capture_ids: Sequence[str], status: str) -> None:
+        """ Set the state of the measurement run of captures (T249); the captures themselves are kept.
+
+        Parameters
+        ----------
+        capture_ids : sequence of str
+        status : {"running", "complete", "aborted", "superseded"}
+
+        Raises
+        ------
+        ValueError
+            Unknown status.
+        """
+
+        if status not in SERIES_STATES:
+            raise ValueError(f"unknown series status {status!r} ({', '.join(SERIES_STATES)})")
+        if not capture_ids:
+            return
+        with self._write() as f:
+            index = f["capture_index"]
+            for capture_id in capture_ids:
+                f[_attr(index, capture_id)].attrs["series_status"] = status
 
     def update_capture_job(self, capture_id: str, *, job_state: str, job_id: Optional[str] = None,
                            error: Optional[str] = None, raw_ref: Optional[dict] = None) -> None:
@@ -1841,7 +1869,8 @@ class ExperimentStore:
             actual_um={axis: float(v) for axis, v in zip("XYZAB", _attr(group, "actual_um"))},
             time=_attr(group, "time"), file=_attr(group, "file"), capture_id=group.name.rsplit("/", 1)[-1],
             actual_end_um=({axis: float(v) for axis, v in zip("XYZAB", group.attrs["actual_end_um"])}
-                           if "actual_end_um" in group.attrs else {}))
+                           if "actual_end_um" in group.attrs else {}),
+            run_id=_attr(group, "run_id", ""), series_status=_attr(group, "series_status", ""))
 
     def read_capture(self, capture_id: str) -> tuple[CaptureRecord, np.ndarray, dict]:
         """ Return metadata, image data and device parameters of a capture. """

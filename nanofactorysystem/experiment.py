@@ -3510,6 +3510,7 @@ class Experiment(object):
                 layer_id: int = -1,
                 dhm_image_count: int = 0,
                 offsets_um: Optional[list[tuple[float, float]]] = None,
+                run_id: str = "",
                 ) -> list[tuple[Optional[Container], Optional[ImageContainer]]]:
         """ Take DHM and camera captures at one or more positions.
 
@@ -3538,6 +3539,9 @@ class Experiment(object):
         offsets_um : list of (float, float), optional
             Capture positions as (x, y) offsets in µm from ``coordinate``.
             Default: one capture at ``coordinate``.
+        run_id : str, optional
+            Measurement run (``take_dhm_measurements``, T249): stored in every
+            capture with ``series_status = "running"``.
 
         Returns
         -------
@@ -3600,7 +3604,8 @@ class Experiment(object):
                 return CaptureRecord(
                     kind=kind, structure=structure, phase=phase, layer_id=int(layer_id),
                     image_index=index, image_count=int(image_count), offset_um=(dx, dy),
-                    commanded_um=commanded, actual_um=actual)
+                    commanded_um=commanded, actual_um=actual, run_id=run_id,
+                    series_status="running" if run_id else "")
 
             # Take DHM image
             if flow is not None:
@@ -3639,10 +3644,11 @@ class Experiment(object):
 
     def measure(self, coordinate: Coordinate, *, structure: str,
                 phase: Literal["before", "layer", "after"] = "layer", layer_id: int = -1,
-                dhm_image_count: int = 0, offsets_um: Optional[list[tuple[float, float]]] = None):
+                dhm_image_count: int = 0, offsets_um: Optional[list[tuple[float, float]]] = None,
+                run_id: str = ""):
         self.events.emit("capture_started", structure=structure, layer_id=layer_id, data={"phase": phase})
         results = self._measure(coordinate, structure=structure, phase=phase, layer_id=layer_id,
-                                dhm_image_count=dhm_image_count, offsets_um=offsets_um)
+                                dhm_image_count=dhm_image_count, offsets_um=offsets_um, run_id=run_id)
         self.events.emit("capture_finished", structure=structure, layer_id=layer_id,
                          data={"phase": phase, "n": len(results)})
         self._checkpoint("capture", structure=structure, layer_id=layer_id)  # T97

@@ -234,6 +234,8 @@ Attributes (all captures):
 | `commanded_um` | 3 (X, Y, Z): the target of the move before the capture (T46, T58) |
 | `actual_um` | 5 (X, Y, Z, A, B): positions read from the controller after the move |
 | `actual_end_um` | 5 (X, Y, Z, A, B), optional (T243): positions read again after the last image of a DHM series (legacy: after the result; service: after `frames_acquired`); missing in camera captures and in files written before T243 |
+| `run_id` | string, optional (T249): measurement run of `take_dhm_measurements`; missing for captures taken during printing and in files written before T249 |
+| `series_status` | string, optional (T249): `running` (set at capture; left if the process died), `complete`, `aborted` (run stopped; captures kept) or `superseded` (an unfinished run later repeated completely in the same mode); only `complete` is the final series |
 | `time` | start of the capture |
 | `structure`, `session` | redundant back-references for readers that copy a group out |
 

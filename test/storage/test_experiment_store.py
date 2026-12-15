@@ -144,6 +144,27 @@ def test_capture_end_position_round_trip(store):
     assert later["X"] == 1.0 and later["Y"] == 2.0 and np.isnan(later["Z"])
     assert CaptureRecord.from_dict(store.read_capture(with_end)[0].to_dict()).actual_end_um == ended.actual_end_um
 
+
+def test_series_status_round_trip(store):
+    """ T249: run id and series status of a measurement run; captures without a run read back empty. """
+    store.add_structure(structure())
+    holograms = np.ones((2, 4, 4), dtype=np.uint8)
+    plain = store.add_capture(capture("dhm"), holograms, device={})
+    in_run = capture("dhm")
+    in_run.run_id, in_run.series_status = "20261215-1400-abc123", "running"
+    first = store.add_capture(in_run, holograms, device={})
+    assert (store.read_capture(plain)[0].run_id, store.read_capture(plain)[0].series_status) == ("", "")
+    assert store.read_capture(first)[0].series_status == "running"
+    store.set_series_status([first], "aborted")
+    record = store.read_capture(first)[0]
+    assert record.run_id == "20261215-1400-abc123" and record.series_status == "aborted"
+    store.set_series_status([first], "superseded")
+    assert [c.series_status for c in store.read().captures] == ["", "superseded"]
+    assert CaptureRecord.from_dict(record.to_dict()).run_id == record.run_id
+    store.set_series_status([], "complete")                                 # nothing to do
+    with pytest.raises(ValueError, match="unknown series status"):
+        store.set_series_status([first], "final")
+
 def test_calibration_plane_fit_opl_and_layout(store, tmp_path):
     from nanofactorysystem.devices.coordinate_system import PlaneFit
 
