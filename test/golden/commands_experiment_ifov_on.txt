@@ -42,6 +42,11 @@ AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
 AXISSTATUS(A, DATAITEM_PositionFeedback)
 AXISSTATUS(B, DATAITEM_PositionFeedback)
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 PROGRAM 1 LOAD "<tmp>/dummy/nfs_<session>_0001_program_corner_tr.000.pgm"
 ~STATUS (1, TaskMode) (1, TaskState) (1, TaskStatus0) (1, TaskStatus1) (1, TaskStatus2) (1, ProgramLineNumber)
 PROGRAM 1 START
@@ -52,6 +57,11 @@ PROGRAM 1 STOP
 REMOVEPROGRAM "nfs_<session>_0001_program_corner_tr.000.pgm"
 LINEAR A0.0000000000 B0.0000000000 F20.000000
 LINEAR X1.6350000000 Y19.1750000000 F20.000000
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 AXISSTATUS(X, DATAITEM_PositionFeedback)
 AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
@@ -72,6 +82,11 @@ AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
 AXISSTATUS(A, DATAITEM_PositionFeedback)
 AXISSTATUS(B, DATAITEM_PositionFeedback)
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 PROGRAM 1 LOAD "<tmp>/dummy/nfs_<session>_0003_program_corner_tr.002.pgm"
 ~STATUS (1, TaskMode) (1, TaskState) (1, TaskStatus0) (1, TaskStatus1) (1, TaskStatus2) (1, ProgramLineNumber)
 PROGRAM 1 START
@@ -82,6 +97,11 @@ PROGRAM 1 STOP
 REMOVEPROGRAM "nfs_<session>_0003_program_corner_tr.002.pgm"
 LINEAR A0.0000000000 B0.0000000000 F20.000000
 LINEAR X1.6350000000 Y19.1750000000 F20.000000
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 AXISSTATUS(X, DATAITEM_PositionFeedback)
 AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
@@ -102,6 +122,11 @@ AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
 AXISSTATUS(A, DATAITEM_PositionFeedback)
 AXISSTATUS(B, DATAITEM_PositionFeedback)
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 PROGRAM 1 LOAD "<tmp>/dummy/nfs_<session>_0005_program_corner_tr.004.pgm"
 ~STATUS (1, TaskMode) (1, TaskState) (1, TaskStatus0) (1, TaskStatus1) (1, TaskStatus2) (1, ProgramLineNumber)
 PROGRAM 1 START
@@ -112,6 +137,11 @@ PROGRAM 1 STOP
 REMOVEPROGRAM "nfs_<session>_0005_program_corner_tr.004.pgm"
 LINEAR A0.0000000000 B0.0000000000 F20.000000
 LINEAR X1.6350000000 Y19.1750000000 F20.000000
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 AXISSTATUS(X, DATAITEM_PositionFeedback)
 AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
@@ -132,6 +162,11 @@ AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
 AXISSTATUS(A, DATAITEM_PositionFeedback)
 AXISSTATUS(B, DATAITEM_PositionFeedback)
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 PROGRAM 1 LOAD "<tmp>/dummy/nfs_<session>_0007_program_corner_tr.006.pgm"
 ~STATUS (1, TaskMode) (1, TaskState) (1, TaskStatus0) (1, TaskStatus1) (1, TaskStatus2) (1, ProgramLineNumber)
 PROGRAM 1 START
@@ -142,6 +177,11 @@ PROGRAM 1 STOP
 REMOVEPROGRAM "nfs_<session>_0007_program_corner_tr.006.pgm"
 LINEAR A0.0000000000 B0.0000000000 F20.000000
 LINEAR X1.6350000000 Y19.1750000000 F20.000000
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 AXISSTATUS(X, DATAITEM_PositionFeedback)
 AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
@@ -162,6 +202,11 @@ AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
 AXISSTATUS(A, DATAITEM_PositionFeedback)
 AXISSTATUS(B, DATAITEM_PositionFeedback)
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 PROGRAM 1 LOAD "<tmp>/dummy/nfs_<session>_0009_program_corner_tr.008.pgm"
 ~STATUS (1, TaskMode) (1, TaskState) (1, TaskStatus0) (1, TaskStatus1) (1, TaskStatus2) (1, ProgramLineNumber)
 PROGRAM 1 START
@@ -172,6 +217,11 @@ PROGRAM 1 STOP
 REMOVEPROGRAM "nfs_<session>_0009_program_corner_tr.008.pgm"
 LINEAR A0.0000000000 B0.0000000000 F20.000000
 LINEAR X1.6350000000 Y19.1750000000 F20.000000
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 AXISSTATUS(X, DATAITEM_PositionFeedback)
 AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
@@ -192,8 +242,18 @@ AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
 AXISSTATUS(A, DATAITEM_PositionFeedback)
 AXISSTATUS(B, DATAITEM_PositionFeedback)
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 LINEAR A0.0000000000 B0.0000000000 F20.000000
 LINEAR X1.6350000000 Y19.1750000000 F20.000000
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 AXISSTATUS(X, DATAITEM_PositionFeedback)
 AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
@@ -205,6 +265,11 @@ AXISSTATUS(B, DATAITEM_PositionFeedback)
 $AO[0].A=1.870823
 LINEAR A0.0000000000 B0.0000000000 F20.000000
 LINEAR X0.9850000000 Y19.1750000000 F20.000000
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 AXISSTATUS(X, DATAITEM_PositionFeedback)
 AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
@@ -225,6 +290,11 @@ AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
 AXISSTATUS(A, DATAITEM_PositionFeedback)
 AXISSTATUS(B, DATAITEM_PositionFeedback)
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 PROGRAM 1 LOAD "<tmp>/dummy/nfs_<session>_0012_program_corner_tl.001.pgm"
 ~STATUS (1, TaskMode) (1, TaskState) (1, TaskStatus0) (1, TaskStatus1) (1, TaskStatus2) (1, ProgramLineNumber)
 PROGRAM 1 START
@@ -235,6 +305,11 @@ PROGRAM 1 STOP
 REMOVEPROGRAM "nfs_<session>_0012_program_corner_tl.001.pgm"
 LINEAR A0.0000000000 B0.0000000000 F20.000000
 LINEAR X0.9850000000 Y19.1750000000 F20.000000
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 AXISSTATUS(X, DATAITEM_PositionFeedback)
 AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
@@ -255,6 +330,11 @@ AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
 AXISSTATUS(A, DATAITEM_PositionFeedback)
 AXISSTATUS(B, DATAITEM_PositionFeedback)
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 PROGRAM 1 LOAD "<tmp>/dummy/nfs_<session>_0014_program_corner_tl.003.pgm"
 ~STATUS (1, TaskMode) (1, TaskState) (1, TaskStatus0) (1, TaskStatus1) (1, TaskStatus2) (1, ProgramLineNumber)
 PROGRAM 1 START
@@ -265,6 +345,11 @@ PROGRAM 1 STOP
 REMOVEPROGRAM "nfs_<session>_0014_program_corner_tl.003.pgm"
 LINEAR A0.0000000000 B0.0000000000 F20.000000
 LINEAR X0.9850000000 Y19.1750000000 F20.000000
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 AXISSTATUS(X, DATAITEM_PositionFeedback)
 AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
@@ -285,6 +370,11 @@ AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
 AXISSTATUS(A, DATAITEM_PositionFeedback)
 AXISSTATUS(B, DATAITEM_PositionFeedback)
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 PROGRAM 1 LOAD "<tmp>/dummy/nfs_<session>_0016_program_corner_tl.005.pgm"
 ~STATUS (1, TaskMode) (1, TaskState) (1, TaskStatus0) (1, TaskStatus1) (1, TaskStatus2) (1, ProgramLineNumber)
 PROGRAM 1 START
@@ -295,6 +385,11 @@ PROGRAM 1 STOP
 REMOVEPROGRAM "nfs_<session>_0016_program_corner_tl.005.pgm"
 LINEAR A0.0000000000 B0.0000000000 F20.000000
 LINEAR X0.9850000000 Y19.1750000000 F20.000000
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 AXISSTATUS(X, DATAITEM_PositionFeedback)
 AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
@@ -315,6 +410,11 @@ AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
 AXISSTATUS(A, DATAITEM_PositionFeedback)
 AXISSTATUS(B, DATAITEM_PositionFeedback)
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 PROGRAM 1 LOAD "<tmp>/dummy/nfs_<session>_0018_program_corner_tl.007.pgm"
 ~STATUS (1, TaskMode) (1, TaskState) (1, TaskStatus0) (1, TaskStatus1) (1, TaskStatus2) (1, ProgramLineNumber)
 PROGRAM 1 START
@@ -325,6 +425,11 @@ PROGRAM 1 STOP
 REMOVEPROGRAM "nfs_<session>_0018_program_corner_tl.007.pgm"
 LINEAR A0.0000000000 B0.0000000000 F20.000000
 LINEAR X0.9850000000 Y19.1750000000 F20.000000
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 AXISSTATUS(X, DATAITEM_PositionFeedback)
 AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
@@ -345,6 +450,11 @@ AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
 AXISSTATUS(A, DATAITEM_PositionFeedback)
 AXISSTATUS(B, DATAITEM_PositionFeedback)
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 PROGRAM 1 LOAD "<tmp>/dummy/nfs_<session>_0020_program_corner_tl.009.pgm"
 ~STATUS (1, TaskMode) (1, TaskState) (1, TaskStatus0) (1, TaskStatus1) (1, TaskStatus2) (1, ProgramLineNumber)
 PROGRAM 1 START
@@ -360,8 +470,18 @@ AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
 AXISSTATUS(A, DATAITEM_PositionFeedback)
 AXISSTATUS(B, DATAITEM_PositionFeedback)
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 LINEAR A0.0000000000 B0.0000000000 F20.000000
 LINEAR X0.9850000000 Y19.1750000000 F20.000000
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 AXISSTATUS(X, DATAITEM_PositionFeedback)
 AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
@@ -373,6 +493,11 @@ AXISSTATUS(B, DATAITEM_PositionFeedback)
 $AO[0].A=1.870823
 LINEAR A0.0000000000 B0.0000000000 F20.000000
 LINEAR X0.9850000000 Y19.8250000000 F20.000000
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 AXISSTATUS(X, DATAITEM_PositionFeedback)
 AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
@@ -393,6 +518,11 @@ AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
 AXISSTATUS(A, DATAITEM_PositionFeedback)
 AXISSTATUS(B, DATAITEM_PositionFeedback)
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 PROGRAM 1 LOAD "<tmp>/dummy/nfs_<session>_0022_program_corner_bl.001.pgm"
 ~STATUS (1, TaskMode) (1, TaskState) (1, TaskStatus0) (1, TaskStatus1) (1, TaskStatus2) (1, ProgramLineNumber)
 PROGRAM 1 START
@@ -403,6 +533,11 @@ PROGRAM 1 STOP
 REMOVEPROGRAM "nfs_<session>_0022_program_corner_bl.001.pgm"
 LINEAR A0.0000000000 B0.0000000000 F20.000000
 LINEAR X0.9850000000 Y19.8250000000 F20.000000
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 AXISSTATUS(X, DATAITEM_PositionFeedback)
 AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
@@ -423,6 +558,11 @@ AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
 AXISSTATUS(A, DATAITEM_PositionFeedback)
 AXISSTATUS(B, DATAITEM_PositionFeedback)
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 PROGRAM 1 LOAD "<tmp>/dummy/nfs_<session>_0024_program_corner_bl.003.pgm"
 ~STATUS (1, TaskMode) (1, TaskState) (1, TaskStatus0) (1, TaskStatus1) (1, TaskStatus2) (1, ProgramLineNumber)
 PROGRAM 1 START
@@ -433,6 +573,11 @@ PROGRAM 1 STOP
 REMOVEPROGRAM "nfs_<session>_0024_program_corner_bl.003.pgm"
 LINEAR A0.0000000000 B0.0000000000 F20.000000
 LINEAR X0.9850000000 Y19.8250000000 F20.000000
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 AXISSTATUS(X, DATAITEM_PositionFeedback)
 AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
@@ -453,6 +598,11 @@ AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
 AXISSTATUS(A, DATAITEM_PositionFeedback)
 AXISSTATUS(B, DATAITEM_PositionFeedback)
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 PROGRAM 1 LOAD "<tmp>/dummy/nfs_<session>_0026_program_corner_bl.005.pgm"
 ~STATUS (1, TaskMode) (1, TaskState) (1, TaskStatus0) (1, TaskStatus1) (1, TaskStatus2) (1, ProgramLineNumber)
 PROGRAM 1 START
@@ -463,6 +613,11 @@ PROGRAM 1 STOP
 REMOVEPROGRAM "nfs_<session>_0026_program_corner_bl.005.pgm"
 LINEAR A0.0000000000 B0.0000000000 F20.000000
 LINEAR X0.9850000000 Y19.8250000000 F20.000000
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 AXISSTATUS(X, DATAITEM_PositionFeedback)
 AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
@@ -483,6 +638,11 @@ AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
 AXISSTATUS(A, DATAITEM_PositionFeedback)
 AXISSTATUS(B, DATAITEM_PositionFeedback)
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 PROGRAM 1 LOAD "<tmp>/dummy/nfs_<session>_0028_program_corner_bl.007.pgm"
 ~STATUS (1, TaskMode) (1, TaskState) (1, TaskStatus0) (1, TaskStatus1) (1, TaskStatus2) (1, ProgramLineNumber)
 PROGRAM 1 START
@@ -493,6 +653,11 @@ PROGRAM 1 STOP
 REMOVEPROGRAM "nfs_<session>_0028_program_corner_bl.007.pgm"
 LINEAR A0.0000000000 B0.0000000000 F20.000000
 LINEAR X0.9850000000 Y19.8250000000 F20.000000
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 AXISSTATUS(X, DATAITEM_PositionFeedback)
 AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
@@ -513,6 +678,11 @@ AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
 AXISSTATUS(A, DATAITEM_PositionFeedback)
 AXISSTATUS(B, DATAITEM_PositionFeedback)
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 PROGRAM 1 LOAD "<tmp>/dummy/nfs_<session>_0030_program_corner_bl.009.pgm"
 ~STATUS (1, TaskMode) (1, TaskState) (1, TaskStatus0) (1, TaskStatus1) (1, TaskStatus2) (1, ProgramLineNumber)
 PROGRAM 1 START
@@ -528,8 +698,18 @@ AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
 AXISSTATUS(A, DATAITEM_PositionFeedback)
 AXISSTATUS(B, DATAITEM_PositionFeedback)
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 LINEAR A0.0000000000 B0.0000000000 F20.000000
 LINEAR X0.9850000000 Y19.8250000000 F20.000000
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 AXISSTATUS(X, DATAITEM_PositionFeedback)
 AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
@@ -541,6 +721,11 @@ AXISSTATUS(B, DATAITEM_PositionFeedback)
 $AO[0].A=1.870823
 LINEAR A0.0000000000 B0.0000000000 F20.000000
 LINEAR X1.6350000000 Y19.8250000000 F20.000000
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 AXISSTATUS(X, DATAITEM_PositionFeedback)
 AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
@@ -561,6 +746,11 @@ AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
 AXISSTATUS(A, DATAITEM_PositionFeedback)
 AXISSTATUS(B, DATAITEM_PositionFeedback)
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 PROGRAM 1 LOAD "<tmp>/dummy/nfs_<session>_0032_program_corner_br.001.pgm"
 ~STATUS (1, TaskMode) (1, TaskState) (1, TaskStatus0) (1, TaskStatus1) (1, TaskStatus2) (1, ProgramLineNumber)
 PROGRAM 1 START
@@ -571,6 +761,11 @@ PROGRAM 1 STOP
 REMOVEPROGRAM "nfs_<session>_0032_program_corner_br.001.pgm"
 LINEAR A0.0000000000 B0.0000000000 F20.000000
 LINEAR X1.6350000000 Y19.8250000000 F20.000000
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 AXISSTATUS(X, DATAITEM_PositionFeedback)
 AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
@@ -591,6 +786,11 @@ AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
 AXISSTATUS(A, DATAITEM_PositionFeedback)
 AXISSTATUS(B, DATAITEM_PositionFeedback)
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 PROGRAM 1 LOAD "<tmp>/dummy/nfs_<session>_0034_program_corner_br.003.pgm"
 ~STATUS (1, TaskMode) (1, TaskState) (1, TaskStatus0) (1, TaskStatus1) (1, TaskStatus2) (1, ProgramLineNumber)
 PROGRAM 1 START
@@ -601,6 +801,11 @@ PROGRAM 1 STOP
 REMOVEPROGRAM "nfs_<session>_0034_program_corner_br.003.pgm"
 LINEAR A0.0000000000 B0.0000000000 F20.000000
 LINEAR X1.6350000000 Y19.8250000000 F20.000000
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 AXISSTATUS(X, DATAITEM_PositionFeedback)
 AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
@@ -621,6 +826,11 @@ AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
 AXISSTATUS(A, DATAITEM_PositionFeedback)
 AXISSTATUS(B, DATAITEM_PositionFeedback)
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 PROGRAM 1 LOAD "<tmp>/dummy/nfs_<session>_0036_program_corner_br.005.pgm"
 ~STATUS (1, TaskMode) (1, TaskState) (1, TaskStatus0) (1, TaskStatus1) (1, TaskStatus2) (1, ProgramLineNumber)
 PROGRAM 1 START
@@ -631,6 +841,11 @@ PROGRAM 1 STOP
 REMOVEPROGRAM "nfs_<session>_0036_program_corner_br.005.pgm"
 LINEAR A0.0000000000 B0.0000000000 F20.000000
 LINEAR X1.6350000000 Y19.8250000000 F20.000000
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 AXISSTATUS(X, DATAITEM_PositionFeedback)
 AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
@@ -651,6 +866,11 @@ AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
 AXISSTATUS(A, DATAITEM_PositionFeedback)
 AXISSTATUS(B, DATAITEM_PositionFeedback)
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 PROGRAM 1 LOAD "<tmp>/dummy/nfs_<session>_0038_program_corner_br.007.pgm"
 ~STATUS (1, TaskMode) (1, TaskState) (1, TaskStatus0) (1, TaskStatus1) (1, TaskStatus2) (1, ProgramLineNumber)
 PROGRAM 1 START
@@ -661,6 +881,11 @@ PROGRAM 1 STOP
 REMOVEPROGRAM "nfs_<session>_0038_program_corner_br.007.pgm"
 LINEAR A0.0000000000 B0.0000000000 F20.000000
 LINEAR X1.6350000000 Y19.8250000000 F20.000000
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 AXISSTATUS(X, DATAITEM_PositionFeedback)
 AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
@@ -681,6 +906,11 @@ AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
 AXISSTATUS(A, DATAITEM_PositionFeedback)
 AXISSTATUS(B, DATAITEM_PositionFeedback)
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 PROGRAM 1 LOAD "<tmp>/dummy/nfs_<session>_0040_program_corner_br.009.pgm"
 ~STATUS (1, TaskMode) (1, TaskState) (1, TaskStatus0) (1, TaskStatus1) (1, TaskStatus2) (1, ProgramLineNumber)
 PROGRAM 1 START
@@ -696,8 +926,18 @@ AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
 AXISSTATUS(A, DATAITEM_PositionFeedback)
 AXISSTATUS(B, DATAITEM_PositionFeedback)
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 LINEAR A0.0000000000 B0.0000000000 F20.000000
 LINEAR X1.6350000000 Y19.8250000000 F20.000000
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 AXISSTATUS(X, DATAITEM_PositionFeedback)
 AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
@@ -709,6 +949,11 @@ AXISSTATUS(B, DATAITEM_PositionFeedback)
 $AO[0].A=1.870823
 LINEAR A0.0000000000 B0.0000000000 F20.000000
 LINEAR X1.3100000000 Y19.0500000000 F20.000000
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 AXISSTATUS(X, DATAITEM_PositionFeedback)
 AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
@@ -729,6 +974,11 @@ AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
 AXISSTATUS(A, DATAITEM_PositionFeedback)
 AXISSTATUS(B, DATAITEM_PositionFeedback)
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 PROGRAM 1 LOAD "<tmp>/dummy/nfs_<session>_0042_program_qrcode.001.pgm"
 ~STATUS (1, TaskMode) (1, TaskState) (1, TaskStatus0) (1, TaskStatus1) (1, TaskStatus2) (1, ProgramLineNumber)
 PROGRAM 1 START
@@ -739,6 +989,11 @@ PROGRAM 1 STOP
 REMOVEPROGRAM "nfs_<session>_0042_program_qrcode.001.pgm"
 LINEAR A0.0000000000 B0.0000000000 F20.000000
 LINEAR X1.3100000000 Y19.0500000000 F20.000000
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 AXISSTATUS(X, DATAITEM_PositionFeedback)
 AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
@@ -759,6 +1014,11 @@ AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
 AXISSTATUS(A, DATAITEM_PositionFeedback)
 AXISSTATUS(B, DATAITEM_PositionFeedback)
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 PROGRAM 1 LOAD "<tmp>/dummy/nfs_<session>_0044_program_qrcode.003.pgm"
 ~STATUS (1, TaskMode) (1, TaskState) (1, TaskStatus0) (1, TaskStatus1) (1, TaskStatus2) (1, ProgramLineNumber)
 PROGRAM 1 START
@@ -769,6 +1029,11 @@ PROGRAM 1 STOP
 REMOVEPROGRAM "nfs_<session>_0044_program_qrcode.003.pgm"
 LINEAR A0.0000000000 B0.0000000000 F20.000000
 LINEAR X1.3100000000 Y19.0500000000 F20.000000
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 AXISSTATUS(X, DATAITEM_PositionFeedback)
 AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
@@ -789,6 +1054,11 @@ AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
 AXISSTATUS(A, DATAITEM_PositionFeedback)
 AXISSTATUS(B, DATAITEM_PositionFeedback)
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 PROGRAM 1 LOAD "<tmp>/dummy/nfs_<session>_0046_program_qrcode.005.pgm"
 ~STATUS (1, TaskMode) (1, TaskState) (1, TaskStatus0) (1, TaskStatus1) (1, TaskStatus2) (1, ProgramLineNumber)
 PROGRAM 1 START
@@ -799,6 +1069,11 @@ PROGRAM 1 STOP
 REMOVEPROGRAM "nfs_<session>_0046_program_qrcode.005.pgm"
 LINEAR A0.0000000000 B0.0000000000 F20.000000
 LINEAR X1.3100000000 Y19.0500000000 F20.000000
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 AXISSTATUS(X, DATAITEM_PositionFeedback)
 AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
@@ -819,6 +1094,11 @@ AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
 AXISSTATUS(A, DATAITEM_PositionFeedback)
 AXISSTATUS(B, DATAITEM_PositionFeedback)
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 PROGRAM 1 LOAD "<tmp>/dummy/nfs_<session>_0048_program_qrcode.007.pgm"
 ~STATUS (1, TaskMode) (1, TaskState) (1, TaskStatus0) (1, TaskStatus1) (1, TaskStatus2) (1, ProgramLineNumber)
 PROGRAM 1 START
@@ -829,6 +1109,11 @@ PROGRAM 1 STOP
 REMOVEPROGRAM "nfs_<session>_0048_program_qrcode.007.pgm"
 LINEAR A0.0000000000 B0.0000000000 F20.000000
 LINEAR X1.3100000000 Y19.0500000000 F20.000000
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 AXISSTATUS(X, DATAITEM_PositionFeedback)
 AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
@@ -849,6 +1134,11 @@ AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
 AXISSTATUS(A, DATAITEM_PositionFeedback)
 AXISSTATUS(B, DATAITEM_PositionFeedback)
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 PROGRAM 1 LOAD "<tmp>/dummy/nfs_<session>_0050_program_qrcode.009.pgm"
 ~STATUS (1, TaskMode) (1, TaskState) (1, TaskStatus0) (1, TaskStatus1) (1, TaskStatus2) (1, ProgramLineNumber)
 PROGRAM 1 START
@@ -864,8 +1154,18 @@ AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
 AXISSTATUS(A, DATAITEM_PositionFeedback)
 AXISSTATUS(B, DATAITEM_PositionFeedback)
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 LINEAR A0.0000000000 B0.0000000000 F20.000000
 LINEAR X1.3100000000 Y19.0500000000 F20.000000
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 AXISSTATUS(X, DATAITEM_PositionFeedback)
 AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
@@ -877,6 +1177,11 @@ AXISSTATUS(B, DATAITEM_PositionFeedback)
 $AO[0].A=1.870823
 LINEAR A0.0000000000 B0.0000000000 F20.000000
 LINEAR X1.3100000000 Y19.5000000000 F20.000000
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 AXISSTATUS(X, DATAITEM_PositionFeedback)
 AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
@@ -897,6 +1202,11 @@ AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
 AXISSTATUS(A, DATAITEM_PositionFeedback)
 AXISSTATUS(B, DATAITEM_PositionFeedback)
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 PROGRAM 1 LOAD "<tmp>/dummy/nfs_<session>_0052_program_rect.001.pgm"
 ~STATUS (1, TaskMode) (1, TaskState) (1, TaskStatus0) (1, TaskStatus1) (1, TaskStatus2) (1, ProgramLineNumber)
 PROGRAM 1 START
@@ -907,6 +1217,11 @@ PROGRAM 1 STOP
 REMOVEPROGRAM "nfs_<session>_0052_program_rect.001.pgm"
 LINEAR A0.0000000000 B0.0000000000 F20.000000
 LINEAR X1.3100000000 Y19.5000000000 F20.000000
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 AXISSTATUS(X, DATAITEM_PositionFeedback)
 AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
@@ -927,8 +1242,18 @@ AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)
 AXISSTATUS(A, DATAITEM_PositionFeedback)
 AXISSTATUS(B, DATAITEM_PositionFeedback)
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 LINEAR A0.0000000000 B0.0000000000 F20.000000
 LINEAR X1.3100000000 Y19.5000000000 F20.000000
+AXISSTATUS(X, DATAITEM_PositionFeedback)
+AXISSTATUS(Y, DATAITEM_PositionFeedback)
+AXISSTATUS(Z, DATAITEM_PositionFeedback)
+AXISSTATUS(A, DATAITEM_PositionFeedback)
+AXISSTATUS(B, DATAITEM_PositionFeedback)
 AXISSTATUS(X, DATAITEM_PositionFeedback)
 AXISSTATUS(Y, DATAITEM_PositionFeedback)
 AXISSTATUS(Z, DATAITEM_PositionFeedback)

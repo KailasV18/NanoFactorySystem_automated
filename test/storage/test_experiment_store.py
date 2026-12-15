@@ -128,6 +128,22 @@ def test_captures_and_dhm_products(store):
     assert [c.capture_id for c in store.read().captures] == ["0000", "0001"]
 
 
+
+def test_capture_end_position_round_trip(store):
+    """ T243: the axes read after the series are stored; older records read back with an empty dict. """
+    store.add_structure(structure())
+    holograms = np.ones((2, 4, 4), dtype=np.uint8)
+    without = store.add_capture(capture("dhm"), holograms, device={})
+    ended = capture("dhm")
+    ended.actual_end_um = {"X": 1310.2, "Y": 19499.9, "Z": 20001.0, "A": 0.0, "B": 0.0}
+    with_end = store.add_capture(ended, holograms, device={})
+    assert store.read_capture(without)[0].actual_end_um == {}
+    assert store.read_capture(with_end)[0].actual_end_um == ended.actual_end_um
+    store.set_capture_end_position(without, {"X": 1.0, "Y": 2.0})
+    later = store.read_capture(without)[0].actual_end_um
+    assert later["X"] == 1.0 and later["Y"] == 2.0 and np.isnan(later["Z"])
+    assert CaptureRecord.from_dict(store.read_capture(with_end)[0].to_dict()).actual_end_um == ended.actual_end_um
+
 def test_calibration_plane_fit_opl_and_layout(store, tmp_path):
     from nanofactorysystem.devices.coordinate_system import PlaneFit
 

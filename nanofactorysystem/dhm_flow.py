@@ -122,13 +122,20 @@ class DhmServiceFlow:
     logger : logging.Logger, optional
     sleep : callable, optional
         Wait between reconnect tries; default ``time.sleep``.
+    configurations : DhmConfigurations, optional
+    objective : str, optional
+    position : callable, optional
+        Returns the axis positions ``{"X": .., ...}``; read after the frames of every capture and stored
+        as ``actual_end_um`` (T243). None: not read.
     """
 
     def __init__(self, store, dhm, *, experiment_uuid: str, experiment_label: str = "",
                  physics: Callable[[], dict], on_open: Optional[Callable[[], Any]] = None,
                  logger: Optional[logging.Logger] = None, sleep: Optional[Callable[[float], None]] = None,
-                 configurations: Any = None, objective: Optional[str] = None):
+                 configurations: Any = None, objective: Optional[str] = None,
+                 position: Optional[Callable[[], dict]] = None):
         self.store = store
+        self.position = position  # T243: axes read again after the frames of a capture
         self.dhm = dhm
         self.experiment_uuid = experiment_uuid
         self.experiment_label = experiment_label
@@ -331,6 +338,8 @@ class DhmServiceFlow:
             self.dhm.release(handle.job_id)
             return None
         self.store.update_capture_job(capture_id, job_state="acquired")
+        if self.position is not None:
+            self.store.set_capture_end_position(capture_id, self.position())
         if group_id:
             return capture_id
         self.pending.append(PendingJob(handle, "capture", capture_id,

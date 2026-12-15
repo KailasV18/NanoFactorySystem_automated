@@ -55,6 +55,10 @@ class CaptureRecord:
     actual_um : dict
         Positions of the axes X, Y, Z, A, B read from the controller after
         the move.
+    actual_end_um : dict
+        Positions of the axes X, Y, Z, A, B read again after the last image
+        of the series (T243, drift during the series); empty if not read
+        (camera captures, records written before T243, a failed capture).
     time : str
         Start of the capture (ISO 8601, UTC).
     file : str, optional
@@ -76,6 +80,7 @@ class CaptureRecord:
     time: str = field(default_factory=utc_timestamp)
     file: Optional[str] = None
     capture_id: Optional[str] = None
+    actual_end_um: dict[str, float] = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         """ Return the record as JSON-compatible dictionary. """
