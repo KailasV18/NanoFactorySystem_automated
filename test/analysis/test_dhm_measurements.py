@@ -89,6 +89,19 @@ def test_large_structure_ring_first_then_inner_with_coverage():
     assert plan.footprint_source == "size_um" and plan.seed is None
 
 
+def test_ring_grid_strategy_with_step_option():
+    plan = plan_dhm_measurements(fake_record(), "rect", "after_print", strategy="ring_grid", fov_um=85.0,
+                                 size_um=2050.0, settings=PlanSettings(), n_frames=15)
+    assert plan.strategy == "ring_grid" and len(plan.positions_now_um) == 1764 and plan.n_frames == 15
+    assert plan.roles[:164] == ["ring"] * 164 and plan.group["plan_generator"]["step_um"] == 50.0
+    finer = plan_dhm_measurements(fake_record(), "rect", "after_print", strategy="ring_grid", fov_um=85.0,
+                                  size_um=200.0, settings=PlanSettings(), strategy_options={"step_um": 25.0})
+    assert len(finer.positions_now_um) == 9 * 9 and finer.to_dict()["group"]["plan_generator"]["step_um"] == 25.0
+    with pytest.raises(ValueError, match="no option"):
+        plan_dhm_measurements(fake_record(), "rect", "after_print", strategy="ring_first", fov_um=85.0,
+                              strategy_options={"step_um": 25.0})
+
+
 def test_after_development_needs_a_registration_and_moves_every_position():
     record = fake_record()
     with pytest.raises(ValueError, match="SampleRegistration"):
