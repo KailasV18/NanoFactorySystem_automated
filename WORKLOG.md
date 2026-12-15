@@ -4463,3 +4463,11 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `test_hollow_rect_chain.py`, `test_hollow_rect_models.py`, `test_axis_exercise_switch.py` incl. slow: 26 passed after the fix (before: 12 errors, 2 failures).
 - **Commits:** `51d38c0` fix(experiments): resolve the conflict markers in the HollowRect chain [T241]; `0ea9cda` test(experiments): set POSITIONS_CONFIRMED in the refusal test [T241]; `docs(todo): log T241, record the T240 answers [T241, T240]`
 - **Follow-ups:** none for T241; T240 waits for the strategies of the maintainer.
+
+### 2026-12-15 11:52 CET — [T240, T242] Maintainer answers on footprint, orientation, focus, position storage
+- **Status:** done (documentation only)
+- **Changes:**
+  - `TODO.md`: T240 gets the answers of 2026-12-15 (grid cell stays the footprint for now, reflection about x / y / both decided by the double corner, focus at the marker corrected by the marker height); new T242 (z = 0 projection of every sliced structure as footprint)
+- **Tests:** none (documentation only)
+- **Commits:** `docs(todo): record footprint, orientation and focus answers, add T242 [T240, T242]`
+- **Follow-ups:** T240 waits for the strategies; T242.

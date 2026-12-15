@@ -331,6 +331,19 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 ### Phase B — Backlog (from T19 `todo_notes.md`, lab checks, follow-ups)
 
+- [ ] T242: Projection of every sliced structure onto z = 0 as its footprint (maintainer request 2026-12-15) [phase: B]
+  - Priority: medium
+  - Size: M
+  - Depends on: –
+  - Every slicing run also writes the projection of the whole structure onto z = 0 (union of all layers, so
+    overhangs and parts that do not touch the substrate are included). It is stored with the structure in
+    `experiment.h5` (polygon in local µm, or a raster with its pitch) and serves as the cell / footprint of the
+    DHM capture planning (`plan_dhm_measurements`, T240) and as `occupied_um` of the `CaptureContext`, so that
+    no part of a structure is left out of the DHM captures. Structures without the slicer (drawings) give their
+    projection from their layer paths or fall back to the grid cell.
+  - Done when: a sliced structure stores its projection; `plan_dhm_measurements` uses it before the grid cell;
+    tests with an overhang that is outside the first layer.
+
 - [ ] T240: Study and extend the DHM capture strategies of `take_dhm_measurements` (follow-up of T239) [phase: B]
   - Priority: high
   - Size: M
@@ -351,6 +364,13 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
       stage position is assumed to be near the corner, otherwise the search widens in circles until the corner is
       found; the corner marker design will change (easier to print), so the detector must be exchangeable.
     - focus: no focus step while unpolymerised resin is still on an unmoved sample; open for remounted samples.
+    - footprint (2026-12-15, second answer): keep the grid cell for now (reading programs is too slow for
+      structures above 1 × 1 mm); later the z = 0 projection of T242 replaces it.
+    - orientation: the double corner decides it; in practice the sample may be flipped about x, about y or both,
+      so the marker registration must allow a reflection (determinant −1) and pick the variant from the double
+      corner, not from an operator setting.
+    - focus after remounting: at the marker (G4 z sweep), corrected by the height of the marker relative to the
+      structure (the marker z and the structure z are stored in the experiment).
     - background: to be studied (no DHM capture before the print here); influence of the drop surface on large
       structures; Zernike background removal from OffAxisHolo (`offaxisholo.analysis.wavefront`) must be selectable.
   - Done when: the strategies chosen by the maintainer are registered and tested, and each open point above is
