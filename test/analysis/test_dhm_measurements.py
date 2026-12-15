@@ -181,23 +181,35 @@ def test_plot_capture_plan_headless():
 
 # ------------------------------------------------------------------ capture (fake experiment)
 class FakeExperiment:
-    def __init__(self, path, recipes=None, dhm=True):
+    def __init__(self, path, recipes=None, dhm=True, fail_after=None):
         self.path = path
         self.dhm_recipes = recipes
         self.record = fake_record()
         self.record.captures = []
         self.calls = []
+        self.fail_after = fail_after                  # positions before an exception (None = no failure)
         self.system = SimpleNamespace(dhm_measurement=object() if dhm else None,
                                       current_pos=lambda: {"X": 0.0, "Y": 0.0, "Z": 19990.0})
-        self.store = SimpleNamespace(read=self._read)
+        self.store = SimpleNamespace(read=self._read, set_series_status=self._set_series_status)
 
     def _read(self, include_captures=True):
         return self.record
 
-    def measure(self, coordinate, *, structure, phase, dhm_image_count, offsets_um):
+    def _set_series_status(self, capture_ids, status):
+        for c in self.record.captures:
+            if c.capture_id in capture_ids:
+                c.series_status = status
+
+    def status(self):
+        return {c.capture_id: getattr(c, "series_status", "") for c in self.record.captures}
+
+    def measure(self, coordinate, *, structure, phase, dhm_image_count, offsets_um, run_id=""):
         self.calls.append((coordinate, structure, phase, dhm_image_count, offsets_um))
-        start = len(self.record.captures)
-        self.record.captures += [SimpleNamespace(capture_id=f"c{start + i}") for i in range(len(offsets_um))]
+        for i in range(len(offsets_um)):
+            if self.fail_after is not None and i == self.fail_after:
+                raise self.fail_with
+            self.record.captures.append(SimpleNamespace(capture_id=f"c{len(self.record.captures)}", kind="dhm",
+                                                        run_id=run_id, series_status="running"))
 
 
 def test_take_measurements_moves_through_measure_and_logs(tmp_path):
@@ -212,10 +224,69 @@ def test_take_measurements_moves_through_measure_and_logs(tmp_path):
     assert "old" not in result.capture_ids and len(result.capture_ids) == len(offsets)
     assert result.z_um == 19990.0 and result.plan.group["positions"][0]["planned_um"]["z"] == 19990.0
     entry, = read_dhm_measurement_log(tmp_path)
-    assert entry == json.loads((tmp_path / DHM_MEASUREMENT_LOG).read_text(encoding="utf-8"))
+    start, end = [json.loads(line) for line in (tmp_path / DHM_MEASUREMENT_LOG).read_text("utf-8").splitlines()]
+    assert entry == {**start, **end} and start["status"] == "running" and end["status"] == "complete"
+    assert entry["run_id"] == result.run_id and result.status == "complete"
+    assert entry["positions_done"] == entry["positions_planned"] == len(offsets) and entry["error"] is None
+    assert all(experiment.status()[c] == "complete" for c in result.capture_ids)
+    assert experiment.status()["old"] == ""                                 # other captures untouched
     assert entry["mode"] == "after_development" and entry["surround"] == "air" and entry["note"] == "first try"
     assert entry["plan"]["registration"]["translation_um"] == [100.0, 50.0]
     assert entry["capture_ids"] == result.capture_ids
+
+
+@pytest.mark.parametrize("failure, message", [(KeyboardInterrupt(), "interrupted by the operator"),
+                                              (RuntimeError("stage error"), "RuntimeError: stage error")])
+def test_interrupted_run_is_kept_marked_and_superseded_by_a_complete_one(tmp_path, failure, message):
+    """ T249: captures of an aborted run stay, marked 'aborted'; a complete rerun marks them 'superseded'. """
+    experiment = FakeExperiment(tmp_path, fail_after=4)
+    experiment.fail_with = failure
+    with pytest.raises(type(failure)):
+        take_dhm_measurements(experiment, "rect", fov_um=85.0, seed=1)
+    aborted, = read_dhm_measurement_log(tmp_path)
+    assert aborted["status"] == "aborted" and aborted["error"] == message
+    assert aborted["positions_done"] == 4 < aborted["positions_planned"]
+    assert aborted["capture_ids"] == ["c0", "c1", "c2", "c3"] and set(experiment.status().values()) == {"aborted"}
+    assert read_dhm_measurement_log(tmp_path, final_only=True) == []
+
+    # a run in another mode does not replace it; a complete run in the same mode does
+    experiment.fail_after = None
+    other = take_dhm_measurements(experiment, "rect", "after_development", fov_um=85.0, seed=1,
+                                  registration=SampleRegistration.from_shift(1.0, 0.0))
+    assert other.superseded_run_ids == [] and experiment.status()["c0"] == "aborted"
+    again = take_dhm_measurements(experiment, "rect", fov_um=85.0, seed=1)
+    assert again.superseded_run_ids == [aborted["run_id"]]
+    status = experiment.status()
+    assert [status[c] for c in ("c0", "c1", "c2", "c3")] == ["superseded"] * 4         # kept, marked
+    assert all(status[c] == "complete" for c in again.capture_ids + other.capture_ids)
+    runs = {e["run_id"]: e for e in read_dhm_measurement_log(tmp_path)}
+    assert runs[aborted["run_id"]]["status"] == "superseded"
+    assert runs[aborted["run_id"]]["superseded_by"] == again.run_id
+    assert runs[aborted["run_id"]]["capture_ids"] == ["c0", "c1", "c2", "c3"]          # ids of the end line kept
+    final = read_dhm_measurement_log(tmp_path, final_only=True)
+    assert [e["run_id"] for e in final] == [other.run_id, again.run_id]
+
+
+def test_killed_run_without_end_line_is_superseded_through_the_run_id(tmp_path):
+    """ T249: a process that died leaves a 'running' start line; its captures are found by run id. """
+    experiment = FakeExperiment(tmp_path)
+    first = take_dhm_measurements(experiment, "rect", fov_um=85.0, seed=1)
+    lines = (tmp_path / DHM_MEASUREMENT_LOG).read_text("utf-8").splitlines()
+    (tmp_path / DHM_MEASUREMENT_LOG).write_text(lines[0] + "\n", encoding="utf-8")   # end line never written
+    for c in experiment.record.captures:
+        c.series_status = "running"
+    killed, = read_dhm_measurement_log(tmp_path)
+    assert killed["status"] == "running" and killed["capture_ids"] == []
+    again = take_dhm_measurements(experiment, "rect", fov_um=85.0, seed=1)
+    assert again.superseded_run_ids == [first.run_id]
+    assert all(experiment.status()[c] == "superseded" for c in first.capture_ids)
+
+
+def test_old_log_lines_without_run_id_stay_complete(tmp_path):
+    (tmp_path / DHM_MEASUREMENT_LOG).write_text(json.dumps({"structure": "rect", "mode": "after_print",
+                                                            "capture_ids": ["0001"]}) + "\n", encoding="utf-8")
+    entry, = read_dhm_measurement_log(tmp_path, final_only=True)
+    assert entry["status"] == "complete" and entry["capture_ids"] == ["0001"]
 
 
 def test_take_measurements_refuses_without_dhm_or_with_a_group_recipe(tmp_path):

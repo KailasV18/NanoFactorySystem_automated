@@ -21,7 +21,10 @@ What happens
    the OPL motor is set: ``OPL_MOTOR_UM``, else the position stored in the experiment, else an OPL scan at
    the first planned position. Then the stage moves to every
    position (x/y only, z is never moved) and the holograms are taken. The captures are stored in
-   ``experiment.h5``, one line per structure in ``dhm_measurements.jsonl``.
+   ``experiment.h5``, a start and an end line per structure in ``dhm_measurements.jsonl``.
+4. A run that stops (Ctrl+C, error) keeps its captures; they are marked ``series_status = "aborted"`` in
+   ``experiment.h5`` and in the log (T249). Measuring the structure again completely marks the old run
+   ``superseded``; only ``complete`` is the final series.
 
 Modes
 -----
@@ -162,9 +165,17 @@ def run(folder, *, mode: str = MODE, structures=STRUCTURES, strategy=STRATEGY, s
     with open_for_measurement(folder, backend=backend) as experiment:
         for name in names:
             plan = plans[name]
-            results.append(take_dhm_measurements(experiment, name, mode, seed=plan.seed, note=note,
-                                                 opl_motor_um=opl_motor_um, opl_scan=opl_scan, **options))
-            print(f"{name}: {len(results[-1].capture_ids)} captures")
+            try:
+                result = take_dhm_measurements(experiment, name, mode, seed=plan.seed, note=note,
+                                               opl_motor_um=opl_motor_um, opl_scan=opl_scan, **options)
+            except BaseException:
+                # T249: the captures taken so far stay in experiment.h5, marked "aborted"
+                print(f"{name}: run stopped; the captures taken so far are kept and marked 'aborted' "
+                      f"(a later complete run marks them 'superseded')")
+                raise
+            results.append(result)
+            replaced = f", replaces run(s) {', '.join(result.superseded_run_ids)}" if result.superseded_run_ids else ""
+            print(f"{name}: {len(result.capture_ids)} captures, run {result.run_id} {result.status}{replaced}")
     print(f"done; log: {folder / 'dhm_measurements.jsonl'}")
     return results
 
