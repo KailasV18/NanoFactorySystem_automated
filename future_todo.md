@@ -597,12 +597,14 @@ the decision session. **Every one of them must be discussed with the maintainer 
 - **Goal:** The OPL motor position found by our scan is reliable and is the one that gives the best holograms by the
   criterion we use for good and bad holograms.
 - **Context:** `nanofactorysystem/dhm/motorscan.py` (`shortScan` / `longScan` / `bisectMax`) moves the OPL motor and
-  maximises the weight of the first diffraction order in the spectrum of a camera image (after an exposure
-  optimisation per image with `opt=True`). **Koala and our function find different optima**, so it is not known which
-  one is right. The criterion for a good or bad hologram is the **fringe visibility** (modulation of the first order;
+  maximises an **intensity contrast**: `moveMotor` takes 5 images and uses (95 % − 5 % quantile) / 255 (corrected
+  2026-12-15 during T247: the first-order weight `locateOrder` is commented out). This contrast does not isolate the
+  fringes and depends on the exposure, a likely reason why **Koala and our function find different optima**; it is
+  not known which one is right. The criterion for a good or bad hologram is the **fringe visibility** (modulation of the first order;
   the live view `mains/lab_checks/dhm_live.py`, T237, shows it). Used by `Experiment.opl_scan()` and by
   `take_dhm_measurements` when no OPL position is known (T246).
-- **Prerequisites:** T237 (live view with fringe modulation), T246.
+- **Prerequisites:** T237 (live view with fringe modulation), T246, T247 (OPL curve in the live view: contrast and
+  modulation per motor position, CSV).
 - **Watch out for:** the scan changes the exposure while it scans (`opt=True`), which can move the contrast maximum;
   a structure or the drop edge in the field changes the spectrum (scan on substrate only); the coherence length gives
   a narrow peak, so the step and the bisection limits (`dm`, `minm`, `minc`) decide whether the peak is found at all;

@@ -4508,3 +4508,14 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `test/analysis/test_dhm_measurements.py`, `test/integration/test_dhm_measurement_script.py`: 19 passed (incl. slow). `Experiment.measure` is unchanged, so the golden command logs are not affected.
 - **Commits:** `fix(analysis): measure structures of experiments printed without the DHM [T246]`; `docs(todo): log T246 DHM for unmeasured experiments [T246]`
 - **Follow-ups:** lab: first run of the OPL scan from the script on an experiment printed without the DHM.
+
+### 2026-12-15 13:09 CET — [T247] Motor scan and OPL curve in the DHM live view
+- **Status:** done
+- **Changes:**
+  - `mains/lab_checks/dhm_live.py`: `--scan` and key `m` run `Dhm.motorscan` (motor stays at its result); `--curve START STOP STEP` and key `c` (± `--curve-range` around the current position) record per position the motor-scan contrast and the fringe modulation without changing the exposure, write `opl_curve_<time>.csv` / `.json` into `--out` and move the motor to the modulation maximum; `opl_curve`, `curve_summary`, `save_curve`
+  - `test/integration/test_dhm_live.py`: curve summary / CSV, dry run with `--scan` and `--curve`
+  - `future_todo.md`: F47 corrected: `motorscan` maximises the intensity contrast (95 % − 5 % quantile of 5 images / 255), the first-order weight is commented out; T247 as prerequisite
+  - `test/README.md`: row; `TODO.md`: T247 to Done
+- **Tests:** `test/integration/test_dhm_live.py` 7 passed.
+- **Commits:** `feat(lab): motor scan and OPL curve in the DHM live view [T247]`; `docs(todo): log T247, correct the motor scan criterion in F47 [T247, F47]`
+- **Follow-ups:** lab: record an OPL curve and compare with Koala's optimum (F47).

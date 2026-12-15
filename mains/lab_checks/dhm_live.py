@@ -15,6 +15,10 @@ Window "DHM live" (OpenCV), keys:
 q      quit
 f      switch hologram / spectrum view (spectrum: DC circle and first order marked)
 + -    OPL motor one step up / down (``--step``, default 10 µm)
+m      motor scan (``Dhm.motorscan``, the scan of ``Experiment.opl_scan``) from the current position; the motor
+       stays at its result
+c      OPL curve: current position ± ``--curve-range`` in ``--step`` steps; per position the contrast of the
+       motor scan and the fringe modulation; CSV into ``--out``; the motor goes to the modulation maximum
 e      optimise the exposure once (as ``Dhm.getimage(opt=True)``)
 s      save the current hologram: ``.png`` (8 bit), ``.npy`` (raw), ``.json`` (values)
 =====  ==========================================================================
@@ -30,7 +34,13 @@ Run with ``mains/`` as the working directory::
     python -m lab_checks.dhm_live                         # motor stays where it is
     python -m lab_checks.dhm_live --motor 350             # move the OPL motor to 350 µm first
     python -m lab_checks.dhm_live --motor 350 --exposure  # and optimise the exposure once
+    python -m lab_checks.dhm_live --scan                  # motor scan first, then live view at its result
+    python -m lab_checks.dhm_live --curve 1500 1850 10    # OPL curve 1500 … 1850 µm in 10 µm steps first
     python -m lab_checks.dhm_live --dry-run               # simulated DHM
+
+OPL curve (F47): the motor scan maximises the intensity contrast (95 % − 5 % quantile of 5 images / 255), Koala
+uses its own criterion, and the fringe modulation is the criterion for a good hologram. The curve records the
+first two at every position with the exposure left unchanged, so the optima can be compared.
 """
 from __future__ import annotations
 
@@ -139,6 +149,80 @@ def save(holo: np.ndarray, stats: dict, out: Path) -> Path:
     return stem
 
 
+def opl_curve(dhm, positions_um, *, objective: Optional[dict] = None, logger=None) -> list[dict]:
+    """ Record the OPL curve: per motor position the motor-scan contrast and the fringe modulation.
+
+    The exposure is not changed during the curve (it would move the contrast maximum).
+
+    Parameters
+    ----------
+    dhm : Dhm
+    positions_um : iterable of float
+        Motor positions; positions outside the motor range are skipped.
+    objective : dict, optional
+        Objective section (``dcRadius`` for the modulation).
+
+    Returns
+    -------
+    list of dict
+        ``motor_um``, ``contrast`` (criterion of ``dhm/motorscan.py``), ``modulation``, ``overflow``, ``mean``.
+    """
+
+    from nanofactorysystem.dhm.motorscan import moveMotor
+
+    lo, hi = float(dhm.device.MotorMinPos), float(dhm.device.MotorMaxPos)
+    rows = []
+    for m in positions_um:
+        if not lo <= float(m) <= hi:
+            continue
+        contrast = moveMotor(dhm, float(m), opt=False)
+        holo, _ = dhm.getimage(opt=False)
+        stats = analyse(holo, dc_radius=dc_radius_px(objective or {}, np.shape(holo)))
+        rows.append({"motor_um": float(dhm.device.MotorPos), "contrast": float(contrast),
+                     "modulation": stats["modulation"], "overflow": stats["overflow"], "mean": stats["mean"]})
+        if logger is not None:
+            logger.info(f"OPL curve {rows[-1]['motor_um']:8.1f} µm: contrast {contrast:.3f}, "
+                        f"modulation {stats['modulation']:.3f}")
+    return rows
+
+
+def curve_summary(rows: list[dict]) -> dict:
+    """ Positions of the contrast and the modulation maximum of an OPL curve and their distance. """
+
+    if not rows:
+        return {"contrast_max_um": None, "modulation_max_um": None, "difference_um": None}
+    by_contrast = max(rows, key=lambda r: r["contrast"])["motor_um"]
+    by_modulation = max(rows, key=lambda r: r["modulation"])["motor_um"]
+    return {"contrast_max_um": by_contrast, "modulation_max_um": by_modulation,
+            "difference_um": by_modulation - by_contrast}
+
+
+def save_curve(rows: list[dict], out: Path, extra: Optional[dict] = None) -> Path:
+    """ Write the curve as ``opl_curve_<time>.csv`` and its summary as ``.json`` into ``out``. """
+
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    stem = out / f"opl_curve_{datetime.datetime.now():%Y%m%d-%H%M%S-%f}"
+    keys = ["motor_um", "contrast", "modulation", "overflow", "mean"]
+    lines = [",".join(keys)] + [",".join(f"{r[k]}" for k in keys) for r in rows]
+    stem.with_suffix(".csv").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    stem.with_suffix(".json").write_text(json.dumps({**curve_summary(rows), **(extra or {})}, indent=2),
+                                         encoding="utf-8")
+    return stem
+
+
+def _run_curve(dhm, positions, out, logger, *, objective=None, motor_before_um=None) -> dict:
+    rows = opl_curve(dhm, positions, objective=objective, logger=logger)
+    summary = curve_summary(rows)
+    stem = save_curve(rows, out, {"motor_before_um": motor_before_um})
+    print(f"\nOPL curve: contrast max {summary['contrast_max_um']} µm, modulation max "
+          f"{summary['modulation_max_um']} µm (difference {summary['difference_um']} µm); saved {stem}.csv")
+    if summary["modulation_max_um"] is not None:
+        dhm.device.MotorPos = summary["modulation_max_um"]
+        logger.info(f"OPL motor moved to the modulation maximum {dhm.device.MotorPos:.1f} µm")
+    return summary
+
+
 def _status(stats: dict) -> str:
     fx, fy = stats["first_order_px"]
     return (f"motor {stats['motor_um']:8.1f} µm | overflow {stats['overflow']:6d} | mean {stats['mean']:6.1f} | "
@@ -166,6 +250,12 @@ def main(argv: Optional[list[str]] = None, *, backend=None) -> list[dict]:
     parser.add_argument("--motor", type=float, default=None, help="move the OPL motor here first (µm)")
     parser.add_argument("--step", type=float, default=10.0, help="motor step of + / - (µm)")
     parser.add_argument("--exposure", action="store_true", help="optimise the exposure once at the start")
+    parser.add_argument("--scan", action="store_true",
+                        help="run the motor scan first (start: --motor or the current position)")
+    parser.add_argument("--curve", type=float, nargs=3, metavar=("START", "STOP", "STEP"), default=None,
+                        help="record the OPL curve START … STOP (µm) first; the motor goes to the modulation maximum")
+    parser.add_argument("--curve-range", type=float, default=100.0,
+                        help="half width of the curve of key c around the current position (µm)")
     parser.add_argument("--spectrum", action="store_true", help="start in the spectrum view")
     parser.add_argument("--dry-run", action="store_true", help="simulated DHM")
     parser.add_argument("--out", type=Path, default=OUT, help="folder for saved holograms")
@@ -200,6 +290,13 @@ def main(argv: Optional[list[str]] = None, *, backend=None) -> list[dict]:
         if args.exposure:
             dhm.getimage(opt=True)
             logger.info(f"Exposure optimised: {dhm.device.CameraShutterUs:.1f} µs")
+        if args.scan:
+            result = dhm.motorscan(args.motor)
+            logger.info(f"Motor scan: optimum {result:.1f} µm (motor at {dhm.device.MotorPos:.1f} µm)")
+        if args.curve is not None:
+            start, stop, step = args.curve
+            _run_curve(dhm, np.arange(start, stop + step / 2, step), args.out, logger, objective=objective,
+                       motor_before_um=float(dhm.device.MotorPos))
         holo, stats = None, None
         while args.frames is None or len(frames) < args.frames:
             holo, _ = dhm.getimage(opt=False)
@@ -219,6 +316,13 @@ def main(argv: Optional[list[str]] = None, *, backend=None) -> list[dict]:
                 dhm.device.MotorPos = dhm.device.MotorPos + args.step
             elif key == ord("-"):
                 dhm.device.MotorPos = dhm.device.MotorPos - args.step
+            elif key == ord("m"):
+                result = dhm.motorscan(dhm.device.MotorPos)
+                logger.info(f"\nMotor scan: optimum {result:.1f} µm (motor at {dhm.device.MotorPos:.1f} µm)")
+            elif key == ord("c"):
+                m0, half = float(dhm.device.MotorPos), args.curve_range
+                _run_curve(dhm, np.arange(m0 - half, m0 + half + args.step / 2, args.step), args.out, logger,
+                           objective=objective, motor_before_um=m0)
             elif key == ord("e"):
                 dhm.getimage(opt=True)
                 logger.info(f"\nExposure optimised: {dhm.device.CameraShutterUs:.1f} µs")
