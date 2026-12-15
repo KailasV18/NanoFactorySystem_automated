@@ -4547,3 +4547,16 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `test/analysis/test_dhm_measurements.py` + `test/storage/test_experiment_store.py` without slow: 37 passed; slow dry runs, service flow and golden tests were still running at the push (maintainer asked to push right away)
 - **Commits:** `7b65382` feat(storage): store run id and series status of DHM captures [T249], `1c2ebc0` feat(analysis): mark aborted and superseded DHM measurement runs [T249]
 - **Follow-ups:** captures of runs before T249 have no run id and cannot be marked automatically
+
+### 2026-12-15 14:07 CET — [T250] --mark-aborted for DHM captures taken before T249
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/analysis/dhm_measurements.py`: `untracked_dhm_captures`, `mark_untracked_dhm_captures` (status `aborted`, log line per structure, marked once only)
+  - `nanofactorysystem/analysis/__init__.py`: exports
+  - `mains/dhm_measurements.py`: `mark_aborted`, option `--mark-aborted`
+  - `test/analysis/test_dhm_measurements.py`, `test/integration/test_dhm_measurement_script.py`: new tests
+  - `CLAUDE.md`, `test/README.md`, `TODO.md`: docs, T250 Done
+  - `_system/OPERATION_CHANGES.md` / `.de.md` (outside the repository): T250 entry
+- **Tests:** `test/analysis/test_dhm_measurements.py` + `test/integration/test_dhm_measurement_script.py` without slow: 23 passed. Note on T249: its slow tests (47, dry runs, service flow, golden logs) passed after the push.
+- **Commits:** `1f14194` feat(analysis): mark DHM captures taken before T249 as aborted [T250]
+- **Follow-ups:** none

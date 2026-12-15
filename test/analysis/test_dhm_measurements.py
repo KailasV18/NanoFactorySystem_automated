@@ -289,6 +289,53 @@ def test_old_log_lines_without_run_id_stay_complete(tmp_path):
     assert entry["status"] == "complete" and entry["capture_ids"] == ["0001"]
 
 
+# ------------------------------------------------------------------ T250: captures taken before T249
+def store_with_old_captures(folder):
+    from nanofactorysystem.storage import CaptureRecord, ExperimentRecord, ExperimentStore, StructureRecord
+    store = ExperimentStore.create(folder, ExperimentRecord(
+        uuid="0f0e0d0c-0000-4000-8000-000000000250", parameters={"structure_size_um": 50.0},
+        user={"key": "Test"}, objective={"key": "Zeiss 63x"}, system={}, software={}))
+    for index, name in enumerate(("S1", "S2")):
+        store.add_structure(StructureRecord(
+            index=index, name=name, type="NORMAL", grid_index=index, corner_position="", axes="XYZ", setup="IFOV_off",
+            center_um=(0.0, 0.0, 0.0), reference_um=(0.0, 0.0), power_mw=0.7, structure_class="x", config={},
+            layer_files=[], program_file="", layer_order=1, dhm_image_count=1))
+
+    def add(name, phase="after", kind="dhm", run_id=""):
+        record = CaptureRecord(kind=kind, structure=name, phase=phase, layer_id=-1, image_index=0, image_count=1,
+                               offset_um=(0.0, 0.0), commanded_um=(0.0, 0.0, None), actual_um={},
+                               run_id=run_id, series_status="complete" if run_id else "")
+        data = np.zeros((4, 4) if kind == "camera" else (1, 4, 4), dtype=np.uint8)
+        return store.add_capture(record, data, device={})
+
+    ids = {"S1": [add("S1"), add("S1")], "S2": [add("S2")]}
+    add("S1", phase="layer")                    # printing capture: not a measurement run
+    add("S1", kind="camera")                    # camera: left alone
+    add("S2", run_id="run-new")                 # already in a run
+    return store, ids
+
+
+def test_mark_untracked_captures_as_an_aborted_run(tmp_path):
+    folder = tmp_path / "exp"
+    store, ids = store_with_old_captures(folder)
+    assert dm.untracked_dhm_captures(folder) == ids
+    assert dm.untracked_dhm_captures(folder, structures=["S2"]) == {"S2": ids["S2"]}
+    with pytest.raises(ValueError, match="unknown measurement mode"):
+        dm.mark_untracked_dhm_captures(folder, "after_lunch")
+    runs = dm.mark_untracked_dhm_captures(folder, "after_print", note="by hand")
+    assert set(runs) == {"S1", "S2"} and len(set(runs.values())) == 2
+    status = {c.capture_id: c.series_status for c in store.read().captures}
+    assert all(status[c] == "aborted" for c in ids["S1"] + ids["S2"])
+    assert sorted(status.values()).count("aborted") == 3 and "complete" in status.values()
+    entries = {e["structure"]: e for e in read_dhm_measurement_log(folder)}
+    assert entries["S1"]["status"] == "aborted" and entries["S1"]["mode"] == "after_print"
+    assert entries["S1"]["capture_ids"] == ids["S1"] and entries["S1"]["run_id"] == runs["S1"]
+    assert read_dhm_measurement_log(folder, final_only=True) == []
+    assert dm.untracked_dhm_captures(folder) == {}                          # marked once only
+    assert dm.mark_untracked_dhm_captures(folder, "after_print") == {}
+    assert len(read_dhm_measurement_log(folder)) == 2
+
+
 def test_take_measurements_refuses_without_dhm_or_with_a_group_recipe(tmp_path):
     from nanofactorysystem.measurement import DhmRecipe, RecipeSet
     with pytest.raises(RuntimeError, match="without the DHM"):

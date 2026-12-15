@@ -7,6 +7,7 @@ Enter the experiment folder in ``EXPERIMENT_PATH`` and run the script (``mains/`
     python dhm_measurements.py --structures S1_a S2   # only these structures (overrides STRUCTURES)
     python dhm_measurements.py --plan-only        # only plans and plan images, nothing moves
     python dhm_measurements.py --dry-run          # on a copy of the folder with simulated hardware
+    python dhm_measurements.py --mark-aborted     # mark captures taken before T249 as an aborted run (asks first)
 
 What happens
 ------------
@@ -199,22 +200,59 @@ def dry_run(folder, target: Optional[Path] = None, structures=STRUCTURES) -> lis
         return run(copy, structures=structures, ask=False, backend=simulated.backend)
 
 
-def main(argv=None, *, run_function=None, dry_run_function=None):
-    """ Command line: ``--experiment``, ``--structures``, ``--plan-only``, ``--dry-run`` (see the module text). """
+def mark_aborted(folder, *, mode: str = MODE, structures=STRUCTURES, ask: bool = True,
+                 confirm: Callable[[str], bool] = _console_confirm) -> dict:
+    """ Mark the DHM captures taken before T249 (no run id) as an aborted run per structure (T250).
+
+    Lists what would be marked and asks first (``ask``). A later complete run of a structure in ``mode`` marks
+    them ``superseded``; the captures are kept. Nothing moves.
+
+    Returns
+    -------
+    dict
+        ``{structure: run_id}`` of the marked structures (empty if nothing was marked).
+    """
+
+    from nanofactorysystem.analysis import mark_untracked_dhm_captures, untracked_dhm_captures
+
+    folder = Path(folder)
+    found = untracked_dhm_captures(folder, structures=structures)
+    if not found:
+        print("No DHM captures without a run id: nothing to mark.")
+        return {}
+    print(f"\nExperiment {folder.name}: DHM captures without a run id (phase 'after')")
+    for name, ids in found.items():
+        print(f"  {name:<20}{len(ids):>6} captures  ({ids[0]} … {ids[-1]})")
+    if ask and not confirm(f"Mark these captures as an aborted '{mode}' run (captures are kept)?"):
+        print("Cancelled, nothing marked.")
+        return {}
+    runs = mark_untracked_dhm_captures(folder, mode, structures=structures, note="--mark-aborted")
+    for name, run_id in runs.items():
+        print(f"{name}: marked 'aborted' as run {run_id}")
+    return runs
+
+
+def main(argv=None, *, run_function=None, dry_run_function=None, mark_function=None):
+    """ Command line: ``--experiment``, ``--structures``, ``--plan-only``, ``--dry-run``, ``--mark-aborted``. """
 
     run_function = run_function or run
     dry_run_function = dry_run_function or dry_run
+    mark_function = mark_function or mark_aborted
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--experiment", type=Path, help="experiment folder (overrides EXPERIMENT_PATH)")
     parser.add_argument("--structures", nargs="+", metavar="NAME",
                         help="only these structures (overrides STRUCTURES; default: every printed structure)")
     parser.add_argument("--plan-only", action="store_true", help="plans and plan images only, nothing moves")
     parser.add_argument("--dry-run", action="store_true", help="on a copy of the folder with simulated hardware")
+    parser.add_argument("--mark-aborted", action="store_true",
+                        help="mark the DHM captures taken before T249 as an aborted run (MODE), then stop")
     arguments = parser.parse_args(argv)
     path = arguments.experiment or (Path(EXPERIMENT_PATH) if EXPERIMENT_PATH else None)
     if path is None:
         parser.error("set EXPERIMENT_PATH at the top of the script or give --experiment")
     selected = arguments.structures or STRUCTURES
+    if arguments.mark_aborted:
+        return mark_function(path, structures=selected)
     if arguments.dry_run:
         return dry_run_function(path, structures=selected)
     else:
