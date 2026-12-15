@@ -590,3 +590,27 @@ the decision session. **Every one of them must be discussed with the maintainer 
 - **Watch out for:** single writer of `experiment.h5` stays the runner process; confirmation questions (R2 / R3)
   must reach a GUI that may attach later; the camera feed has one owner.
 - **Open questions:** transport (local socket / ZeroMQ like DHMConnect); who starts the runner process.
+
+## F47: Make the OPL scan robust and check it against Koala and the fringe visibility
+- **Status:** noted by the maintainer, 2026-12-15, after the first lab run of the OPL scan from
+  `mains/dhm_measurements.py` (T246). The scan works, but its result must be checked.
+- **Goal:** The OPL motor position found by our scan is reliable and is the one that gives the best holograms by the
+  criterion we use for good and bad holograms.
+- **Context:** `nanofactorysystem/dhm/motorscan.py` (`shortScan` / `longScan` / `bisectMax`) moves the OPL motor and
+  maximises the weight of the first diffraction order in the spectrum of a camera image (after an exposure
+  optimisation per image with `opt=True`). **Koala and our function find different optima**, so it is not known which
+  one is right. The criterion for a good or bad hologram is the **fringe visibility** (modulation of the first order;
+  the live view `mains/lab_checks/dhm_live.py`, T237, shows it). Used by `Experiment.opl_scan()` and by
+  `take_dhm_measurements` when no OPL position is known (T246).
+- **Prerequisites:** T237 (live view with fringe modulation), T246.
+- **Watch out for:** the scan changes the exposure while it scans (`opt=True`), which can move the contrast maximum;
+  a structure or the drop edge in the field changes the spectrum (scan on substrate only); the coherence length gives
+  a narrow peak, so the step and the bisection limits (`dm`, `minm`, `minc`) decide whether the peak is found at all;
+  the motor has a backlash; the result must be reproducible over several runs.
+- **To do when scheduled:** record a full curve (motor position → first-order weight, fringe visibility, Koala's
+  value) on the same field; compare the optimum of Koala, of `motorscan` and of the fringe visibility; decide the
+  criterion; make the scan use it (with a fit of the peak instead of the bisection if needed) and report its
+  uncertainty; store the curve with the OPL scan.
+- **Open questions:** Is the fringe visibility the final criterion, or the reconstruction quality (phase noise on the
+  substrate)? Which tolerance around the optimum is acceptable? Does the optimum depend on the objective and the
+  sample (resin vs. air after development)?
