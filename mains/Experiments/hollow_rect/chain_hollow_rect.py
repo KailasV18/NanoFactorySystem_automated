@@ -95,22 +95,15 @@ AXIS_EXERCISE_VARIANT = "arc"                        # "arc": CW/CCW circles; "r
 # Structure (identical in all three experiments except the variant)
 # ------------------------------------------------------------------------------------------------
 KINDS = ("reference", "gap", "defect")
-<<<<<<< Updated upstream
 LENGTH_UM = 60.0                                     # size in y (across the channel)
-=======
-SIZE_UM = 60.0                                       # width (x) and length (y)
->>>>>>> Stashed changes
 FLOOR_UM = 3.0                                       # floor incl. the 1 µm in the substrate
 CHANNEL_UM = 3.0                                     # height of the channel walls
 CEILING_UM = 3.0
 CHANNEL_WIDTH_UM = 20.0                              # channel width in y (line centres) = min_opening
-<<<<<<< Updated upstream
 CHANNEL_LENGTH_UM = 40.0                             # channel length in x, from the open end to the dead end
 WALL_UM = (LENGTH_UM - CHANNEL_WIDTH_UM) / 2         # side walls and dead end (derived, do not set)
 WIDTH_UM = CHANNEL_LENGTH_UM + WALL_UM               # size in x (derived, do not set)
 SIZE_UM = max(WIDTH_UM, LENGTH_UM)                   # longer side: grid cell and FOV check (derived)
-=======
->>>>>>> Stashed changes
 SUBSTRATE_OVERLAP_UM = 1.0                           # the floor starts 1 µm inside the substrate
 HATCH_UM = 0.2
 SLICE_UM = 0.2
