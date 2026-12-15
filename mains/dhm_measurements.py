@@ -12,8 +12,9 @@ What happens
 ------------
 1. The experiment file is read; every printed structure is selected (corner markers and QR code are left
    out), or only the names in ``STRUCTURES``.
-2. Every structure gets a capture plan with the strategy (default ``ring_first``: rings for small
-   structures, ring of anchor tiles + inner tiles + coverage for large ones). The plan images go to
+2. Every structure gets a capture plan with the strategy (default ``ring_grid``: ring of anchor tiles on
+   the edge, then a fixed raster with a pitch of at most ``STEP_UM`` = 50 µm, T248; ``ring_first`` adds
+   coverage lattices and needs about three times as many positions). The plan images go to
    ``<experiment>/dhm_plans/<structure>_<mode>.png`` and a table is printed.
 3. After the confirmation (``ASK_BEFORE_CAPTURE``) the experiment is opened with the DHM switched on (also
    when it was printed without the DHM; the file is not changed). Once per run the exposure is optimised and
@@ -41,7 +42,8 @@ from typing import Callable, Optional
 EXPERIMENT_PATH = r"C:\Users\Nanofactory\Documents\Femtika_Experiment\Hannes\DOE_circle_V4\DOE_circle_V4-A_20261211-2008"   
 MODE = "after_print"                               # "after_print" | "after_development"
 STRUCTURES: Optional[list[str]] = None             # None = every printed structure; or e.g. ["S1_a", "S2"]
-STRATEGY: Optional[str] = None                     # None = default of the mode ("ring_first"); "single_shot"
+STRATEGY: Optional[str] = "ring_grid"              # "ring_grid" (fixed raster, ring first) | "ring_first" | "single_shot"
+STEP_UM = 50.0                                     # ring_grid: largest distance between neighbouring positions
 N_FRAMES: Optional[int] = 15                     # holograms per position; None = 10 (start value M3)
 SIZE_UM = None                                     # None = grid cell; or 60.0 / (width, height)
 SEED: Optional[int] = None                         # jitter seed; None = new random seed (stored)
@@ -101,7 +103,7 @@ def _console_confirm(message: str) -> bool:
     return input(f"{message} [y/N] ").strip().lower() == "y"
 
 
-def run(folder, *, mode: str = MODE, structures=STRUCTURES, strategy=STRATEGY, n_frames=N_FRAMES,
+def run(folder, *, mode: str = MODE, structures=STRUCTURES, strategy=STRATEGY, step_um=STEP_UM, n_frames=N_FRAMES,
         size_um=SIZE_UM, seed=SEED, shift_um=SHIFT_UM, markers_now_um=MARKERS_NOW_UM,
         opl_motor_um=OPL_MOTOR_UM, opl_scan=OPL_SCAN,
         ask: bool = ASK_BEFORE_CAPTURE, confirm: Callable[[str], bool] = _console_confirm,
@@ -124,7 +126,9 @@ def run(folder, *, mode: str = MODE, structures=STRUCTURES, strategy=STRATEGY, n
     record = ExperimentStore.open(folder).read(include_captures=False)
     names = select_structures(record, structures)
     registration = registration_from_settings(record, mode, shift_um, markers_now_um)
-    options = dict(strategy=strategy, registration=registration, size_um=size_um, n_frames=n_frames)
+    strategy_options = {"step_um": float(step_um)} if strategy == "ring_grid" and step_um is not None else None
+    options = dict(strategy=strategy, registration=registration, size_um=size_um, n_frames=n_frames,
+                   strategy_options=strategy_options)
 
     # 1. plans (seed fixed per structure, so the capture uses exactly the plan shown)
     plans = {}
