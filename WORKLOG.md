@@ -4471,3 +4471,18 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** none (documentation only)
 - **Commits:** `docs(todo): record footprint, orientation and focus answers, add T242 [T240, T242]`
 - **Follow-ups:** T240 waits for the strategies; T242.
+
+### 2026-12-15 12:17 CET — [T243] Stage position read again after every DHM series
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/storage/records.py`: `CaptureRecord.actual_end_um`
+  - `nanofactorysystem/storage/experiment_store.py`: stores / reads `actual_end_um` (optional attribute), `set_capture_end_position`, helper `_axes`
+  - `nanofactorysystem/experiment.py`: legacy read after the series; `DhmServiceFlow(position=self.system.current_pos)`
+  - `nanofactorysystem/dhm_flow.py`: `position` parameter, read after `frames_acquired`
+  - `test/storage/test_experiment_store.py`, `test/storage/test_dhm_service_flow.py`, `test/analysis/test_dhm_measurements.py`: new checks
+  - `test/golden/commands_experiment_ifov_off.txt`, `commands_experiment_ifov_on.txt`: re-recorded, +5 position reads after each of the 65 DHM captures, nothing else changed
+  - `test/README.md`, `docs/design/EXPERIMENT_STORAGE.md`, `CLAUDE.md`: documentation
+  - `TODO.md`: T243 to Done
+- **Tests:** targeted (maintainer: no full suite by default): `test_command_logs.py` (after re-recording), `test/storage/test_experiment_store.py`, `test_dhm_service_flow.py`, `test/analysis/test_dhm_measurements.py` (incl. slow dry run), `test_dry_run_dhm_service.py`: all passed.
+- **Commits:** `feat(storage): read the stage position again after every DHM series [T243]`; `docs(storage): document the end position of a DHM capture [T243]`; `docs(todo): log T243 end position of DHM captures [T243]`
+- **Follow-ups:** none; a drift warning (start vs. end beyond `poseToleranceUm`) could be added if wanted.
