@@ -742,6 +742,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 
 ## Done
+- [x] T247: Motor scan and OPL curve in the DHM live view (maintainer request 2026-12-15) — 2026-12-15 — `mains/lab_checks/dhm_live.py`: `--scan` / key `m` (`Dhm.motorscan`), `--curve START STOP STEP` / key `c` (motor-scan contrast and fringe modulation per position, CSV + JSON, motor to the modulation maximum); F47 corrected (the motor scan uses an intensity contrast, not the first-order weight) — commits: see WORKLOG.
 - [x] T246: DHM captures of structures printed without the DHM (lab error 2026-12-15) — 2026-12-15 — `take_dhm_measurements` / `mains/dhm_measurements.py` open the experiment with the DHM switched on (`open_for_measurement`, file unchanged) and set exposure and OPL motor once (given → stored → scan) — commits: see WORKLOG.
 - [x] T245: `--structures` for the DHM measurement script (maintainer request 2026-12-15) — 2026-12-15 — `mains/dhm_measurements.py --structures S1_a S2` measures only these (overrides `STRUCTURES`, also with `--dry-run`); command line in `main(argv)` — commits: see WORKLOG.
 - [x] T244: Lab script for the DHM captures of an experiment (maintainer request 2026-12-15) — 2026-12-15 — `mains/dhm_measurements.py`: only `EXPERIMENT_PATH` needed; printed structures without markers, plans and plan images first, question before moving, `--plan-only`, `--dry-run` on a copy — commits: see WORKLOG.
