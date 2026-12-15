@@ -742,6 +742,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 
 ## Done
+- [x] T246: DHM captures of structures printed without the DHM (lab error 2026-12-15) — 2026-12-15 — `take_dhm_measurements` / `mains/dhm_measurements.py` open the experiment with the DHM switched on (`open_for_measurement`, file unchanged) and set exposure and OPL motor once (given → stored → scan) — commits: see WORKLOG.
 - [x] T245: `--structures` for the DHM measurement script (maintainer request 2026-12-15) — 2026-12-15 — `mains/dhm_measurements.py --structures S1_a S2` measures only these (overrides `STRUCTURES`, also with `--dry-run`); command line in `main(argv)` — commits: see WORKLOG.
 - [x] T244: Lab script for the DHM captures of an experiment (maintainer request 2026-12-15) — 2026-12-15 — `mains/dhm_measurements.py`: only `EXPERIMENT_PATH` needed; printed structures without markers, plans and plan images first, question before moving, `--plan-only`, `--dry-run` on a copy — commits: see WORKLOG.
 - [x] T243: Read the stage position again after every DHM series (maintainer request 2026-12-15) — 2026-12-15 — `CaptureRecord.actual_end_um` (X, Y, Z, A, B) after the series on the legacy path and after `frames_acquired` on the service path; optional attribute, older files read back empty; golden experiment command logs gain the reads only — commits: see WORKLOG.

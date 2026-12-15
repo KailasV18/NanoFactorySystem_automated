@@ -7,13 +7,14 @@
 
 from .dhm_measurements import (
     DHM_MEASUREMENT_LOG, CapturePlan, DhmMeasurementResult, MeasurementMode, SampleRegistration,
-    capture_strategies, measurement_modes, plan_dhm_measurements, plot_capture_plan, read_dhm_measurement_log,
-    register_capture_strategy, register_measurement_mode, take_DHM_measurements, take_dhm_measurements,
+    capture_strategies, enable_dhm, measurement_modes, open_for_measurement, plan_dhm_measurements,
+    plot_capture_plan, read_dhm_measurement_log, register_capture_strategy, register_measurement_mode,
+    take_DHM_measurements, take_dhm_measurements,
 )
 
 __all__ = [
     "DHM_MEASUREMENT_LOG", "CapturePlan", "DhmMeasurementResult", "MeasurementMode", "SampleRegistration",
-    "capture_strategies", "measurement_modes", "plan_dhm_measurements", "plot_capture_plan",
-    "read_dhm_measurement_log", "register_capture_strategy", "register_measurement_mode", "take_DHM_measurements",
-    "take_dhm_measurements",
+    "capture_strategies", "enable_dhm", "measurement_modes", "open_for_measurement", "plan_dhm_measurements",
+    "plot_capture_plan", "read_dhm_measurement_log", "register_capture_strategy", "register_measurement_mode",
+    "take_DHM_measurements", "take_dhm_measurements",
 ]

@@ -4496,3 +4496,15 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `test/integration/test_dhm_measurement_script.py` 4 passed (incl. slow).
 - **Commits:** `feat(lab): select structures on the command line of the DHM script [T245]`; `docs(todo): log T245 --structures option [T245]`
 - **Follow-ups:** none.
+
+### 2026-12-15 12:50 CET — [T246] DHM captures of structures printed without the DHM
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/analysis/dhm_measurements.py`: `enable_dhm`, `open_for_measurement` (DHM switched on in the opened object, file unchanged); `take_dhm_measurements` opens folders with it and gets `opl_motor_um`, `opl_scan`, `optimize_exposure`; `_prepare_dhm` once per open experiment (exposure optimisation, OPL motor: given → stored → scan at the first planned position, x/y only); setup recorded as `dhm` in the log line; clearer error for an experiment opened without the DHM
+  - `nanofactorysystem/analysis/__init__.py`: exports
+  - `mains/dhm_measurements.py`: opens with `open_for_measurement`; settings `OPL_MOTOR_UM`, `OPL_SCAN`; module text
+  - `test/analysis/test_dhm_measurements.py`: `enable_dhm`, slow dry run of an experiment printed without the DHM (scan, reuse, given, file unchanged), stored OPL reused in the existing dry run; error text
+  - `test/README.md`, `CLAUDE.md`: documentation; `TODO.md`: T246 to Done
+- **Tests:** `test/analysis/test_dhm_measurements.py`, `test/integration/test_dhm_measurement_script.py`: 19 passed (incl. slow). `Experiment.measure` is unchanged, so the golden command logs are not affected.
+- **Commits:** `fix(analysis): measure structures of experiments printed without the DHM [T246]`; `docs(todo): log T246 DHM for unmeasured experiments [T246]`
+- **Follow-ups:** lab: first run of the OPL scan from the script on an experiment printed without the DHM.

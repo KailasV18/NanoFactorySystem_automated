@@ -41,6 +41,7 @@ capture records keep their commanded and actual stage positions as usual.
 
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import math
@@ -56,9 +57,9 @@ from ..measurement.plan import PlanSettings, default_jitter_um, plan_group, posi
 
 __all__ = [
     "DHM_MEASUREMENT_LOG", "CapturePlan", "DhmMeasurementResult", "MeasurementMode", "SampleRegistration",
-    "capture_strategies", "measurement_modes", "plan_dhm_measurements", "plot_capture_plan",
-    "read_dhm_measurement_log", "register_capture_strategy", "register_measurement_mode", "take_DHM_measurements",
-    "take_dhm_measurements",
+    "capture_strategies", "enable_dhm", "measurement_modes", "open_for_measurement", "plan_dhm_measurements",
+    "plot_capture_plan", "read_dhm_measurement_log", "register_capture_strategy", "register_measurement_mode",
+    "take_DHM_measurements", "take_dhm_measurements",
 ]
 
 log = logging.getLogger(__name__)
@@ -530,7 +531,9 @@ def take_dhm_measurements(experiment, structure: str, mode: str = "after_print",
                           strategy: Optional[str] = None, registration: Optional[SampleRegistration] = None,
                           size_um: Union[None, float, Sequence[float]] = None, fov_um: Optional[float] = None,
                           settings: Optional[PlanSettings] = None, seed: Optional[int] = None,
-                          n_frames: Optional[int] = None, backend=None, note: str = "") -> DhmMeasurementResult:
+                          n_frames: Optional[int] = None, backend=None, note: str = "",
+                          opl_motor_um: Optional[float] = None, opl_scan: Optional[bool] = None,
+                          optimize_exposure: bool = True) -> DhmMeasurementResult:
     """ Take the DHM captures of one structure of an experiment in a measurement mode.
 
     The experiment is loaded, the structure found by name, the capture positions planned with the
@@ -540,8 +543,8 @@ def take_dhm_measurements(experiment, structure: str, mode: str = "after_print",
     Parameters
     ----------
     experiment : Experiment or path
-        An open experiment, or its folder (opened with ``Experiment.parameters_from_dictionary`` on
-        ``backend`` and closed again).
+        An open experiment, or its folder (opened with :func:`open_for_measurement` on ``backend``, i.e. with
+        the DHM switched on even if the experiment was printed without it, and closed again).
     structure : str
     mode : str
         ``"after_print"``, ``"after_development"`` or a registered special mode.
@@ -551,6 +554,15 @@ def take_dhm_measurements(experiment, structure: str, mode: str = "after_print",
         Backend for opening a folder (None = real hardware, ``"dummy"`` / ``DummyBackend`` for dry runs).
     note : str
         Free text stored in the log line.
+    opl_motor_um : float, optional
+        OPL motor position for the legacy DHM. Default: the position stored in the experiment (OPL scan of
+        the print); if there is none, an OPL scan is run (see ``opl_scan``).
+    opl_scan : bool, optional
+        True: always scan; False: never scan (the motor stays where it is, with a warning if nothing is
+        known); None: scan only if neither ``opl_motor_um`` nor a stored position exists. The scan runs once
+        per open experiment at the first planned position of the structure (x/y move, z unchanged).
+    optimize_exposure : bool
+        Optimise the exposure once per open experiment before the first capture (legacy DHM).
 
     Returns
     -------
@@ -566,14 +578,15 @@ def take_dhm_measurements(experiment, structure: str, mode: str = "after_print",
     """
 
     if isinstance(experiment, (str, Path)):
-        from ..experiment import Experiment
-        with Experiment(**Experiment.parameters_from_dictionary(Path(experiment)), backend=backend) as opened:
+        with open_for_measurement(experiment, backend=backend) as opened:
             return take_dhm_measurements(opened, structure, mode, strategy=strategy, registration=registration,
                                          size_um=size_um, fov_um=fov_um, settings=settings, seed=seed,
-                                         n_frames=n_frames, note=note)
+                                         n_frames=n_frames, note=note, opl_motor_um=opl_motor_um,
+                                         opl_scan=opl_scan, optimize_exposure=optimize_exposure)
 
     if getattr(experiment.system, "dhm_measurement", None) is None:
-        raise RuntimeError("the experiment does not use the DHM (sys_args['dhm']['usage'] is False)")
+        raise RuntimeError("the experiment was opened without the DHM; open it with open_for_measurement() or "
+                           "pass the folder")
     measurement_mode = measurement_modes().get(mode)
     phase = measurement_mode.phase if measurement_mode is not None else "after"
     recipes = getattr(experiment, "dhm_recipes", None)
@@ -596,6 +609,8 @@ def take_dhm_measurements(experiment, structure: str, mode: str = "after_print",
     def capture_ids() -> set:
         return {c.capture_id for c in experiment.store.read().captures}
 
+    dhm_setup = _prepare_dhm(experiment, plan, opl_motor_um=opl_motor_um, opl_scan=opl_scan,
+                             optimize_exposure=optimize_exposure)
     before = capture_ids()
     cx, cy = plan.center_now_um
     experiment.measure({"X": cx / 1000.0, "Y": cy / 1000.0}, structure=structure, phase=phase,
@@ -606,11 +621,83 @@ def take_dhm_measurements(experiment, structure: str, mode: str = "after_print",
     entry = {"schema": "nanofactory.dhm_measurement/1", "time": time.strftime("%Y-%m-%dT%H:%M:%S"),
              "structure": structure, "mode": plan.mode, "strategy": plan.strategy, "phase": phase,
              "surround": measurement_mode.surround, "material_state": measurement_mode.material_state,
-             "z_um": None if z_um is None else float(z_um), "capture_ids": new, "note": note,
+             "z_um": None if z_um is None else float(z_um), "capture_ids": new, "note": note, "dhm": dhm_setup,
              "plan": plan.to_dict()}
     with open(log_file, "a", encoding="utf-8") as f:
         f.write(json.dumps(entry) + "\n")
     return DhmMeasurementResult(plan, new, None if z_um is None else float(z_um), log_file)
+
+
+def enable_dhm(sys_args: dict) -> dict:
+    """ Copy of ``sys_args`` with the legacy DHM switched on (the DHM service setting is left as it is). """
+
+    result = copy.deepcopy(sys_args or {})
+    if not (result.get("dhm_service") or {}).get("usage"):
+        result.setdefault("dhm", {})["usage"] = True
+    return result
+
+
+def open_for_measurement(folder, *, backend=None):
+    """ Open a stored experiment for DHM captures, with the DHM switched on.
+
+    An experiment printed without the DHM stores ``sys_args["dhm"]["usage"] = False``; only the opened
+    object gets the DHM, the experiment file is not changed (its parameters are written when it is created).
+
+    Returns
+    -------
+    Experiment
+        Use it as a context manager.
+    """
+
+    from ..experiment import Experiment
+
+    arguments = Experiment.parameters_from_dictionary(Path(folder))
+    arguments["sys_args"] = enable_dhm(arguments.get("sys_args"))
+    return Experiment(**arguments, backend=backend)
+
+
+def _prepare_dhm(experiment, plan: CapturePlan, *, opl_motor_um, opl_scan, optimize_exposure) -> dict:
+    """ Once per open experiment: OPL motor position and exposure of the legacy DHM (T246).
+
+    Returns the setup recorded in the log line (``opl_motor_um``, ``opl_source``, ``exposure_optimized``).
+    """
+
+    dhm = experiment.system.dhm_measurement
+    done = getattr(experiment, "_dhm_measurement_setup", None)
+    if done is not None:
+        return {**done, "reused": True}
+    setup = {"adapter": getattr(dhm, "mode", ""), "opl_motor_um": None, "opl_source": None,
+             "exposure_optimized": False}
+    if getattr(dhm, "mode", "") != "legacy_raw":
+        # the DHM service keeps its own OPL position and exposure
+        experiment._dhm_measurement_setup = setup
+        return setup
+    stored = (experiment.store.read(include_captures=False).opl_scan or {}).get("motor_pos_um")
+    if opl_motor_um is not None and opl_scan is not True:
+        motor, source = float(opl_motor_um), "given"
+    elif stored is not None and opl_scan is not True:
+        motor, source = float(stored), "stored"
+    elif opl_scan is False:
+        motor, source = None, "unchanged"
+        log.warning("no OPL motor position given or stored and opl_scan=False: the motor stays where it is")
+    else:
+        motor, source = None, "scan"
+    if source == "scan" or optimize_exposure:
+        # at the first planned position (ring tile: part substrate), x/y only
+        x, y = plan.positions_now_um[0]
+        experiment.a3200.api.LINEAR(A=0.0, B=0.0, F=20)
+        experiment.a3200.api.LINEAR(X=x / 1000.0, Y=y / 1000.0, F=20)
+    if optimize_exposure or source == "scan":
+        dhm.calibrate("exposure", vmedian=127)
+        setup["exposure_optimized"] = True
+    if source == "scan":
+        motor = float(dhm.calibrate("opl_scan", m0=opl_motor_um)["opl_motor_um"])
+        log.info(f"OPL scan at ({x:.1f}, {y:.1f}) µm: motor {motor:.1f} µm")
+    if motor is not None:
+        dhm.configure(opl_motor_um=motor)
+    setup.update(opl_motor_um=motor, opl_source=source)
+    experiment._dhm_measurement_setup = setup
+    return setup
 
 
 #: The name the maintainer asked for (2026-12-15); same function.
