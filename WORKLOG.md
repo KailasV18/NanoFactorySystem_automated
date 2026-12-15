@@ -4497,7 +4497,7 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Commits:** `feat(lab): select structures on the command line of the DHM script [T245]`; `docs(todo): log T245 --structures option [T245]`
 - **Follow-ups:** none.
 
-### 2026-12-15 13:05 CET — [T246] DHM captures of structures printed without the DHM
+### 2026-12-15 12:50 CET — [T246] DHM captures of structures printed without the DHM
 - **Status:** done
 - **Changes:**
   - `nanofactorysystem/analysis/dhm_measurements.py`: `enable_dhm`, `open_for_measurement` (DHM switched on in the opened object, file unchanged); `take_dhm_measurements` opens folders with it and gets `opl_motor_um`, `opl_scan`, `optimize_exposure`; `_prepare_dhm` once per open experiment (exposure optimisation, OPL motor: given → stored → scan at the first planned position, x/y only); setup recorded as `dhm` in the log line; clearer error for an experiment opened without the DHM
