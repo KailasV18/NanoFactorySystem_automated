@@ -207,7 +207,7 @@ def test_take_measurements_moves_through_measure_and_logs(tmp_path):
 
 def test_take_measurements_refuses_without_dhm_or_with_a_group_recipe(tmp_path):
     from nanofactorysystem.measurement import DhmRecipe, RecipeSet
-    with pytest.raises(RuntimeError, match="does not use the DHM"):
+    with pytest.raises(RuntimeError, match="without the DHM"):
         take_dhm_measurements(FakeExperiment(tmp_path, dhm=False), "rect", fov_um=85.0)
     grouped = RecipeSet(default=DhmRecipe(mode="products", group={"fov_um": 85.0, "size_um": [50.0, 50.0]}))
     with pytest.raises(ValueError, match="own group"):
@@ -255,3 +255,51 @@ def test_dry_run_after_print_and_after_development(test_config, dummy_backend, n
     moved = np.asarray(developed.plan.positions_now_um) - np.asarray(printed.plan.positions_now_um)
     assert moved == pytest.approx(np.tile([30.0, -20.0], (len(moved), 1)), abs=1e-9)
     assert [e["mode"] for e in read_dhm_measurement_log(folder)] == ["after_print", "after_development"]
+    # the experiment printed with the DHM: the OPL position of the print is reused, exposure optimised once
+    setups = [e["dhm"] for e in read_dhm_measurement_log(folder)]
+    assert [d["opl_source"] for d in setups] == ["stored", "stored"] and setups[0]["exposure_optimized"]
+
+
+def test_enable_dhm_keeps_the_rest():
+    sys_args = {"dhm": {"usage": False, "x": 1}, "layer": {"a": 2}}
+    enabled = dm.enable_dhm(sys_args)
+    assert enabled == {"dhm": {"usage": True, "x": 1}, "layer": {"a": 2}} and sys_args["dhm"]["usage"] is False
+    assert dm.enable_dhm(None) == {"dhm": {"usage": True}}
+    service = {"dhm_service": {"usage": True}}
+    assert dm.enable_dhm(service) == service                                  # the service setting stays
+
+
+@pytest.mark.slow
+def test_structure_printed_without_the_dhm_is_measured(test_config, dummy_backend, no_sleep, tmp_path):
+    """ T246: the DHM is switched on for the captures; no stored OPL position → OPL scan once; file unchanged. """
+    import matplotlib
+    matplotlib.use("Agg")
+    from nanofactorysystem.aerobasic.programs.drawings.lines import Rectangle3D
+    from nanofactorysystem.devices.coordinate_system import Point2D, Point3D
+    from nanofactorysystem.experiment_spec import ExperimentSpec, StructureSpec, run_experiment
+    from nanofactorysystem.storage import ExperimentStore
+
+    rect = Rectangle3D(Point3D(0, 0, -1), 20, 20, 2, hatch_size=2.0, slice_size=1.0, velocity=1000, acceleration=500)
+    spec = ExperimentSpec(name="no_dhm", objective="Zeiss 20x", center=Point2D(1310, 19500), grid=(1, 1),
+                          skip_corner=True, dhm_usage=False, structures=[StructureSpec("rect", rect)])
+    folder = run_experiment(spec, user="Test", resin_edges=[[5720, 22330], [-3333, 22420], [1660, 17212],
+                                                            [1200, 27190]],
+                            path=tmp_path / "out", backend=dummy_backend, plane=dummy_backend.world.sample.plane(),
+                            show_plot=False)
+    record = ExperimentStore.open(folder).read()
+    assert not record.parameters["dhm_usage"] and not [c for c in record.captures if c.kind == "dhm"]
+    assert record.opl_scan is None
+
+    with dm.open_for_measurement(folder, backend=dummy_backend) as experiment:
+        first = take_dhm_measurements(experiment, "rect", "after_print", seed=2, n_frames=2)
+        second = take_dhm_measurements(experiment, "rect", "after_print", seed=3, n_frames=2, strategy="single_shot")
+    after = ExperimentStore.open(folder).read()
+    assert len([c for c in after.captures if c.kind == "dhm"]) == len(first.plan.positions_now_um) + 1
+    assert not after.parameters["dhm_usage"] and after.system["sys_args"]["dhm"]["usage"] is False   # file unchanged
+    log = read_dhm_measurement_log(folder)
+    assert log[0]["dhm"]["opl_source"] == "scan" and log[0]["dhm"]["exposure_optimized"]
+    assert log[1]["dhm"]["reused"] and log[1]["dhm"]["opl_motor_um"] == log[0]["dhm"]["opl_motor_um"]
+    # a folder works the same way (the function opens it with the DHM itself)
+    third = take_dhm_measurements(folder, "rect", "after_print", seed=4, n_frames=2, strategy="single_shot",
+                                  backend=dummy_backend, opl_motor_um=1500.0)
+    assert len(third.capture_ids) == 1 and read_dhm_measurement_log(folder)[-1]["dhm"]["opl_source"] == "given"
