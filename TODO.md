@@ -331,6 +331,33 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 ### Phase B — Backlog (from T19 `todo_notes.md`, lab checks, follow-ups)
 
+- [ ] T241: Resolve the merge-conflict markers in `chain_hollow_rect.py` on `main_HR` (found during T239) [phase: B]
+  - Priority: high
+  - Size: S
+  - Depends on: –
+  - Commit `72768f4` ("Update chain_hollow_rect.py") contains `<<<<<<< Updated upstream` / `>>>>>>> Stashed changes`
+    blocks (around `LENGTH_UM` / `SIZE_UM` and the channel geometry): the script does not import, and
+    `test_hollow_rect_chain.py`, `test_hollow_rect_models.py` and `test_axis_exercise_switch.py::test_hollow_rect_chain_switch`
+    fail (12 errors, 2 failures). Probably the maintainer's lab copy (T238 follow-up) stashed over T238.
+  - Decision: which side to keep (T238 geometry with `LENGTH_UM` / `CHANNEL_LENGTH_UM`, or the lab values).
+  - Done when: no conflict markers, the script imports, the three test modules pass.
+
+- [ ] T240: Study and extend the DHM capture strategies of `take_dhm_measurements` (follow-up of T239) [phase: B]
+  - Priority: high
+  - Size: M
+  - Depends on: T239; MIRA stitching for the evaluation of the captures
+  - Decision: which further strategies to implement for the study (maintainer, after the T239 overview of
+    2026-12-15), and the open points of T239:
+    - footprint: today the given `size_um` or the grid cell (conservative); the real printed extent of the
+      structure (from the layer programs or the target rasteriser T95)?
+    - after development: registration from operator shift or measured marker positions; automatic marker
+      location with the camera (MI-41 / T104)? Default residual limit 3 µm to be confirmed.
+    - z / focus after remounting: set by the operator today (z is never moved); an automatic focus step?
+    - background captures (SA7 / SI3) for `after_print` / `after_development`: same raster on an empty area?
+    - capture phase: stored as `after` (record schema); a separate phase `developed` in `CaptureRecord`?
+  - Done when: the strategies chosen by the maintainer are registered and tested, and each open point above is
+    decided and implemented or moved to its own todo.
+
 - [ ] T131: Precompile layer parts to `.ogm` and load the compiled file while printing (follow-up of T129) [phase: B]
   - Priority: medium
   - Size: M
@@ -697,6 +724,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 
 ## Done
+- [x] T239: `take_dhm_measurements(experiment, structure, mode)` for DHM captures of a stored structure (maintainer request 2026-12-15) — 2026-12-15 — `nanofactorysystem/analysis/dhm_measurements.py`: modes `after_print` (stored frame) and `after_development` (`SampleRegistration` from shift or a rigid marker fit required), registries for special modes and strategies, default strategy `ring_first` (SA6 / M3 via `plan_group`) plus `single_shot`, pure `plan_dhm_measurements` + `plot_capture_plan`, log `dhm_measurements.jsonl`; strategy study and open points in T240 — commits: see WORKLOG.
 - [x] T238: Set the channel length of the HollowRect chain independently (maintainer request 2026-12-11) — 2026-12-11 — `chain_hollow_rect.py`: `SIZE_UM` split into `LENGTH_UM` (y), `CHANNEL_WIDTH_UM`, `CHANNEL_LENGTH_UM`; wall thickness and `WIDTH_UM` (x) derived, the longer side sets the grid cell and the FOV check; now 60 × 60 µm, channel 20 × 40 µm, walls 20 µm; guide and STL models updated — commits: `00ca9e4`.
 - [x] T237: Live view of the DHM hologram at a chosen motor position (maintainer request 2026-12-10) — 2026-12-10 — `mains/lab_checks/dhm_live.py` replaces `test/manual/devices/live_tilt*.py` (they import the removed `offaxisholo.reconstruct` and move the motor to hard-coded positions): legacy DHM server, `--motor`, + / - keys, exposure on request, hologram / FFT spectrum view, overflow and fringe modulation per frame, save png / npy / json; no DHMConnect or OffAxisHolo needed — commits: `706b3bc`.
 - [x] T233: 3D models of the HollowRect variants for Fusion 360 (maintainer request 2026-12-10) — 2026-12-10 — `mains/Experiments/hollow_rect/export_models.py` turns the layer plan of each variant (reference, gap, side opening) into a closed STL (1 unit = 1 µm, z = 0 substrate surface, line centres); files in `mains/Experiments/hollow_rect/models/` — commits: `bdf5f6c`.
