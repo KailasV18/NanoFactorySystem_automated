@@ -817,6 +817,89 @@ def _prepare_dhm(experiment, plan: CapturePlan, *, opl_motor_um, opl_scan, optim
 take_DHM_measurements = take_dhm_measurements
 
 
+def untracked_dhm_captures(folder, *, structures: Optional[Sequence[str]] = None) -> dict[str, list[str]]:
+    """ DHM captures of phase ``after`` without run id and series status (taken before T249), by structure.
+
+    Captures marked once by :func:`mark_untracked_dhm_captures` have a status and are not listed again.
+
+    Parameters
+    ----------
+    folder : path
+        Experiment folder.
+    structures : sequence of str, optional
+        Only these structures; default every structure.
+
+    Returns
+    -------
+    dict
+        ``{structure: [capture_id, …]}`` in capture order; structures without such captures are left out.
+    """
+
+    from ..storage import ExperimentStore
+
+    found: dict[str, list[str]] = {}
+    for capture in ExperimentStore.open(Path(folder)).read().captures:
+        if capture.kind == "dhm" and capture.phase == "after" and not capture.run_id and not capture.series_status and (
+                structures is None or capture.structure in structures):
+            found.setdefault(capture.structure, []).append(capture.capture_id)
+    return found
+
+
+def mark_untracked_dhm_captures(folder, mode: str, *, structures: Optional[Sequence[str]] = None,
+                                status: str = "aborted", note: str = "") -> dict[str, str]:
+    """ Mark DHM captures taken before T249 as one measurement run per structure (T250).
+
+    The captures of :func:`untracked_dhm_captures` get ``series_status`` (default ``aborted``) in the
+    experiment file, and the log gets one line per structure with a new ``run_id``, ``mode`` and the capture
+    ids. A later complete run of the structure in ``mode`` then marks them ``superseded``. Captures are kept;
+    the experiment must not be open in another process.
+
+    Parameters
+    ----------
+    folder : path
+    mode : str
+        Measurement mode the old captures were taken in (``after_print``, ``after_development``, …).
+    structures : sequence of str, optional
+        Only these structures.
+    status : {"aborted", "complete", "superseded"}
+    note : str
+        Free text in the log lines.
+
+    Returns
+    -------
+    dict
+        ``{structure: run_id}`` of the marked structures (empty if there was nothing to mark).
+
+    Raises
+    ------
+    ValueError
+        Unknown mode or status.
+    """
+
+    from ..storage import ExperimentStore
+
+    if mode not in measurement_modes():
+        raise ValueError(f"unknown measurement mode {mode!r} ({', '.join(measurement_modes())})")
+    if status not in ("aborted", "complete", "superseded"):
+        raise ValueError(f"status {status!r}: use 'aborted', 'complete' or 'superseded'")
+    found = untracked_dhm_captures(folder, structures=structures)
+    if not found:
+        return {}
+    store = ExperimentStore.open(Path(folder))
+    store.set_series_status([c for ids in found.values() for c in ids], status)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    runs = {}
+    for structure, ids in found.items():
+        runs[structure] = f"pre-T249-{stamp}-{secrets.token_hex(3)}"
+        _append_log(Path(folder) / DHM_MEASUREMENT_LOG, {
+            "schema": "nanofactory.dhm_measurement/1", "run_id": runs[structure], "status": status,
+            "structure": structure, "mode": mode, "phase": "after", "capture_ids": ids, "positions_done": len(ids),
+            "error": None if status == "complete" else "marked afterwards: captures taken before T249",
+            "note": note, "time_end": time.strftime("%Y-%m-%dT%H:%M:%S")})
+        log.info(f"{len(ids)} DHM captures of {structure!r} marked {status!r} as run {runs[structure]}")
+    return runs
+
+
 def read_dhm_measurement_log(folder, *, final_only: bool = False) -> list[dict]:
     """ The measurement runs in ``dhm_measurements.jsonl`` of an experiment folder (empty if there is none).
 

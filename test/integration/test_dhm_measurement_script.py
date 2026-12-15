@@ -60,6 +60,31 @@ def test_command_line_structures_override_the_setting(script, monkeypatch):
     monkeypatch.setattr(script, "EXPERIMENT_PATH", "")
     with pytest.raises(SystemExit):
         script.main([], run_function=record)
+    marks = []
+    script.main(["--experiment", "exp", "--structures", "S1", "--mark-aborted"], run_function=record,
+                mark_function=lambda path, **kwargs: marks.append((path, kwargs)))
+    assert marks == [(Path("exp"), {"structures": ["S1"]})] and len(calls) == 3      # nothing measured
+
+
+def test_mark_aborted_asks_first_and_marks_once(script, tmp_path):
+    """ T250: --mark-aborted lists the captures taken before T249, asks, marks them as an aborted run. """
+    spec = importlib.util.spec_from_file_location(
+        "analysis_dhm_measurement_tests", Path(__file__).parents[1] / "analysis" / "test_dhm_measurements.py")
+    helpers = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(helpers)
+    store_with_old_captures = helpers.store_with_old_captures
+    from nanofactorysystem.analysis import read_dhm_measurement_log
+
+    folder = tmp_path / "exp"
+    store, ids = store_with_old_captures(folder)
+    assert script.mark_aborted(folder, confirm=lambda message: False) == {}
+    assert read_dhm_measurement_log(folder) == []                              # cancelled: nothing marked
+    questions = []
+    runs = script.mark_aborted(folder, structures=["S1"], confirm=lambda m: questions.append(m) or True)
+    assert list(runs) == ["S1"] and "after_print" in questions[0]
+    assert {c.capture_id: c.series_status for c in store.read().captures if c.capture_id in ids["S1"]} == \
+        dict.fromkeys(ids["S1"], "aborted")
+    assert script.mark_aborted(folder, structures=["S1"], ask=False) == {}    # already marked
 
 @pytest.mark.slow
 def test_plan_only_cancel_and_capture_on_a_dry_run(script, test_config, dummy_backend, no_sleep, tmp_path):
