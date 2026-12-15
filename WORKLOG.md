@@ -4533,3 +4533,17 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `test/measurement/test_plan.py`, `test/analysis/test_dhm_measurements.py`, `test/integration/test_dhm_measurement_script.py`: 34 passed (targeted, full suite not run)
 - **Commits:** `1081b9c` feat(measurement): add plan_grid raster plan and fast coverage [T248], `23567bf` feat(analysis): register ring_grid capture strategy with options [T248], `1fc256f` feat(mains): use ring_grid with 50 um step in DHM lab script [T248]
 - **Follow-ups:** T240 strategy study (compare ring_grid with ring_first), T242 z = 0 footprint; estimate for 1764 × 15 holograms ≈ 22 GiB in experiment.h5
+
+### 2026-12-15 13:51 CET — [T249] Mark incomplete DHM measurement series
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/storage/records.py`: `CaptureRecord.run_id`, `series_status`
+  - `nanofactorysystem/storage/experiment_store.py`: `SERIES_STATES`, `set_series_status`, attributes written only when set, read with default ""
+  - `nanofactorysystem/experiment.py`: `measure(..., run_id=)` stores run id and status `running` in every capture
+  - `nanofactorysystem/analysis/dhm_measurements.py`: run id, start and end line (also after Ctrl+C / errors), `aborted` / `complete` in the file, earlier unfinished runs of the same structure and mode `superseded` (captures kept), `read_dhm_measurement_log(final_only=)` merges lines per run
+  - `mains/dhm_measurements.py`: run status output, docs
+  - `test/storage/test_experiment_store.py`, `test/analysis/test_dhm_measurements.py`: new tests
+  - `docs/design/EXPERIMENT_STORAGE.md`, `CLAUDE.md`, `test/README.md`, `TODO.md`: docs, T249 Done
+- **Tests:** `test/analysis/test_dhm_measurements.py` + `test/storage/test_experiment_store.py` without slow: 37 passed; slow dry runs, service flow and golden tests were still running at the push (maintainer asked to push right away)
+- **Commits:** `7b65382` feat(storage): store run id and series status of DHM captures [T249], `1c2ebc0` feat(analysis): mark aborted and superseded DHM measurement runs [T249]
+- **Follow-ups:** captures of runs before T249 have no run id and cannot be marked automatically

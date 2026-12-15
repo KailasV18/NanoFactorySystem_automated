@@ -41,9 +41,12 @@ frame with the registration (identity for ``after_print``). Z is never moved (as
 :meth:`Experiment.measure`); after remounting the operator sets the focus before the call.
 
 Captures go through :meth:`Experiment.measure` (legacy DHM path or the DHM service without ``group``)
-with phase ``"after"``; every call appends one line to ``dhm_measurements.jsonl`` in the experiment folder
-(mode, strategy, plan, registration, capture ids), the source of the later strategy comparison. The
-capture records keep their commanded and actual stage positions as usual.
+with phase ``"after"``; every call is a measurement run (``run_id``) with a start and an end line in
+``dhm_measurements.jsonl`` in the experiment folder (mode, strategy, plan, registration, capture ids,
+status), the source of the later strategy comparison. The capture records keep their commanded and actual
+stage positions as usual, plus ``run_id`` and ``series_status`` (T249): an interrupted run is kept and marked
+``aborted`` (or stays ``running`` if the process died), and a later complete run of the same structure and
+mode marks it ``superseded``.
 """
 
 from __future__ import annotations
@@ -547,12 +550,21 @@ class DhmMeasurementResult:
         Stage z during the captures.
     log_file : Path
         ``dhm_measurements.jsonl`` the call was appended to.
+    run_id : str
+        Id of this measurement run (T249), stored in every capture.
+    status : str
+        ``"complete"`` (a run that fails raises after recording ``"aborted"``).
+    superseded_run_ids : list of str
+        Earlier unfinished runs of the structure in the same mode that this run replaces.
     """
 
     plan: CapturePlan
     capture_ids: list[str]
     z_um: Optional[float]
     log_file: Path
+    run_id: str = ""
+    status: str = "complete"
+    superseded_run_ids: list[str] = field(default_factory=list)
 
 
 def take_dhm_measurements(experiment, structure: str, mode: str = "after_print", *,
@@ -567,7 +579,12 @@ def take_dhm_measurements(experiment, structure: str, mode: str = "after_print",
 
     The experiment is loaded, the structure found by name, the capture positions planned with the
     strategy (:func:`plan_dhm_measurements`) and taken with :meth:`Experiment.measure` (stage moves in x/y,
-    z stays). Every call appends one line to ``dhm_measurements.jsonl`` in the experiment folder.
+    z stays). Every call is a measurement run with its own ``run_id`` (T249): it is stored in every capture
+    (``series_status``: ``running`` → ``complete`` or ``aborted``) and gets a start and an end line in
+    ``dhm_measurements.jsonl`` in the experiment folder, also when the run stops with an error or Ctrl+C
+    (the captures taken so far are kept and marked ``aborted``). A complete run marks earlier unfinished runs
+    of the structure in the same mode as ``superseded`` (captures kept); only ``complete`` is the final series
+    (:func:`read_dhm_measurement_log` with ``final_only``).
 
     Parameters
     ----------
@@ -636,26 +653,92 @@ def take_dhm_measurements(experiment, structure: str, mode: str = "after_print",
     log.info(f"DHM measurement of {structure!r}: mode {plan.mode}, strategy {plan.strategy}, "
              f"{len(plan.positions_now_um)} positions × {plan.n_frames} frames")
 
-    def capture_ids() -> set:
-        return {c.capture_id for c in experiment.store.read().captures}
+    def captures() -> dict:
+        return {c.capture_id: c for c in experiment.store.read().captures}
 
     dhm_setup = _prepare_dhm(experiment, plan, opl_motor_um=opl_motor_um, opl_scan=opl_scan,
                              optimize_exposure=optimize_exposure)
-    before = capture_ids()
-    cx, cy = plan.center_now_um
-    experiment.measure({"X": cx / 1000.0, "Y": cy / 1000.0}, structure=structure, phase=phase,
-                       dhm_image_count=plan.n_frames, offsets_um=plan.offsets_um)
-    new = sorted(capture_ids() - before)
-
     log_file = Path(experiment.path) / DHM_MEASUREMENT_LOG
-    entry = {"schema": "nanofactory.dhm_measurement/1", "time": time.strftime("%Y-%m-%dT%H:%M:%S"),
-             "structure": structure, "mode": plan.mode, "strategy": plan.strategy, "phase": phase,
-             "surround": measurement_mode.surround, "material_state": measurement_mode.material_state,
-             "z_um": None if z_um is None else float(z_um), "capture_ids": new, "note": note, "dhm": dhm_setup,
-             "plan": plan.to_dict()}
+    run_id = f"{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(3)}"
+    # T249: a start line first, so that a run killed without clean-up is still visible as "running"
+    _append_log(log_file, {
+        "schema": "nanofactory.dhm_measurement/1", "run_id": run_id, "status": "running",
+        "time": time.strftime("%Y-%m-%dT%H:%M:%S"), "structure": structure, "mode": plan.mode,
+        "strategy": plan.strategy, "phase": phase, "surround": measurement_mode.surround,
+        "material_state": measurement_mode.material_state, "z_um": None if z_um is None else float(z_um),
+        "capture_ids": [], "positions_planned": len(plan.positions_now_um), "positions_done": 0, "note": note,
+        "dhm": dhm_setup, "plan": plan.to_dict()})
+    before = set(captures())
+    status, error = "aborted", None
+    cx, cy = plan.center_now_um
+    try:
+        experiment.measure({"X": cx / 1000.0, "Y": cy / 1000.0}, structure=structure, phase=phase,
+                           dhm_image_count=plan.n_frames, offsets_um=plan.offsets_um, run_id=run_id)
+        status = "complete"
+    except KeyboardInterrupt:
+        error = "interrupted by the operator"
+        raise
+    except BaseException as exc:
+        error = f"{type(exc).__name__}: {exc}"
+        raise
+    finally:
+        after = captures()
+        new = sorted(set(after) - before)
+        done = sum(getattr(after[c], "kind", "dhm") == "dhm" for c in new)
+        if status == "complete" and done < len(plan.positions_now_um):
+            status, error = "aborted", f"only {done} of {len(plan.positions_now_um)} positions captured"
+        _set_series_status(experiment, new, status)
+        _append_log(log_file, {"schema": "nanofactory.dhm_measurement/1", "run_id": run_id, "status": status,
+                               "time_end": time.strftime("%Y-%m-%dT%H:%M:%S"), "capture_ids": new,
+                               "positions_done": done, "error": error})
+        if status != "complete":
+            log.warning(f"DHM measurement run {run_id} of {structure!r} {status}: {done} of "
+                        f"{len(plan.positions_now_um)} positions ({error}); the captures are kept and marked")
+    superseded = _supersede_unfinished(experiment, log_file, structure, plan.mode, run_id)
+    return DhmMeasurementResult(plan, new, None if z_um is None else float(z_um), log_file, run_id=run_id,
+                                status=status, superseded_run_ids=superseded)
+
+
+def _append_log(log_file: Path, entry: dict) -> None:
     with open(log_file, "a", encoding="utf-8") as f:
         f.write(json.dumps(entry) + "\n")
-    return DhmMeasurementResult(plan, new, None if z_um is None else float(z_um), log_file)
+
+
+def _set_series_status(experiment, capture_ids, status: str) -> None:
+    """ ``series_status`` of the captures in the experiment file (T249). """
+
+    setter = getattr(experiment.store, "set_series_status", None)
+    if setter is None or not capture_ids:
+        return
+    try:
+        setter(list(capture_ids), status)
+    except Exception as exc:                                    # never hide the error of the run itself
+        log.error(f"series status {status!r} of captures {list(capture_ids)} not stored: {exc}")
+
+
+def _supersede_unfinished(experiment, log_file: Path, structure: str, mode: str, run_id: str) -> list[str]:
+    """ Mark earlier unfinished runs of ``structure`` in ``mode`` as superseded by the complete ``run_id``.
+
+    Unfinished runs are those with status ``running`` (process died) or ``aborted``. Their captures are kept;
+    the experiment file gets ``series_status = "superseded"`` and the log a status line per run.
+    """
+
+    old = [entry for entry in read_dhm_measurement_log(log_file.parent)
+           if entry.get("run_id") and entry["run_id"] != run_id and entry.get("structure") == structure
+           and entry.get("mode") == mode and entry.get("status") in ("running", "aborted")]
+    if not old:
+        return []
+    by_run: dict[str, set] = {entry["run_id"]: set(entry.get("capture_ids") or []) for entry in old}
+    for capture in experiment.store.read().captures:              # a killed run has no capture ids in the log
+        if getattr(capture, "run_id", "") in by_run:
+            by_run[capture.run_id].add(capture.capture_id)
+    for old_run, ids in by_run.items():
+        _set_series_status(experiment, sorted(ids), "superseded")
+        _append_log(log_file, {"schema": "nanofactory.dhm_measurement/1", "run_id": old_run,
+                               "status": "superseded", "superseded_by": run_id,
+                               "time_end": time.strftime("%Y-%m-%dT%H:%M:%S")})
+        log.info(f"DHM measurement run {old_run} of {structure!r} superseded by {run_id} (captures kept)")
+    return list(by_run)
 
 
 def enable_dhm(sys_args: dict) -> dict:
@@ -734,13 +817,42 @@ def _prepare_dhm(experiment, plan: CapturePlan, *, opl_motor_um, opl_scan, optim
 take_DHM_measurements = take_dhm_measurements
 
 
-def read_dhm_measurement_log(folder) -> list[dict]:
-    """ The lines of ``dhm_measurements.jsonl`` of an experiment folder (empty if there is none). """
+def read_dhm_measurement_log(folder, *, final_only: bool = False) -> list[dict]:
+    """ The measurement runs in ``dhm_measurements.jsonl`` of an experiment folder (empty if there is none).
+
+    Since T249 a run writes a start line (``status = "running"``, plan) and an end line (``"complete"`` or
+    ``"aborted"``, capture ids, ``positions_done``, ``error``); a later complete run of the same structure and
+    mode adds a ``"superseded"`` line for an unfinished one. The lines of one ``run_id`` are merged in order,
+    so every run is one entry with its latest status. Lines written before T249 have no ``run_id`` and are
+    returned as they are, with ``status = "complete"``.
+
+    Parameters
+    ----------
+    folder : path
+    final_only : bool
+        Only complete runs (the final measurement series).
+
+    Returns
+    -------
+    list of dict
+        One entry per run, in the order of the first line of the run.
+    """
 
     path = Path(folder) / DHM_MEASUREMENT_LOG
     if not path.exists():
         return []
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    runs: dict = {}
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines()):
+        if not line.strip():
+            continue
+        entry = json.loads(line)
+        key = entry.get("run_id") or f"line {number}"
+        if key in runs:
+            runs[key].update(entry)
+        else:
+            runs[key] = {"status": "complete", **entry}
+    entries = list(runs.values())
+    return [e for e in entries if e["status"] == "complete"] if final_only else entries
 
 
 # ====================================================================== drawing
