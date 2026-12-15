@@ -34,11 +34,11 @@ from typing import Callable, Optional
 # ==================================================================================================
 # SETTINGS
 # ==================================================================================================
-EXPERIMENT_PATH = r""                              # LAB: folder with experiment.h5
+EXPERIMENT_PATH = r"C:\Users\Nanofactory\Documents\Femtika_Experiment\Hannes\DOE_circle_V4\DOE_circle_V4-A_20261211-2008"   
 MODE = "after_print"                               # "after_print" | "after_development"
 STRUCTURES: Optional[list[str]] = None             # None = every printed structure; or e.g. ["S1_a", "S2"]
 STRATEGY: Optional[str] = None                     # None = default of the mode ("ring_first"); "single_shot"
-N_FRAMES: Optional[int] = None                     # holograms per position; None = 10 (start value M3)
+N_FRAMES: Optional[int] = 15                     # holograms per position; None = 10 (start value M3)
 SIZE_UM = None                                     # None = grid cell; or 60.0 / (width, height)
 SEED: Optional[int] = None                         # jitter seed; None = new random seed (stored)
 # after_development only (exactly one of the two):
@@ -46,7 +46,7 @@ SHIFT_UM: Optional[tuple[float, float]] = None     # (dx, dy): marker position n
 MARKERS_NOW_UM: Optional[dict] = None              # e.g. {"TL": (x, y), "BR": (x, y)} (TL, TR, BR, BL, QR)
 ASK_BEFORE_CAPTURE = True                          # show the plans and ask before anything moves
 SAVE_PLAN_IMAGES = True                            # <experiment>/dhm_plans/<structure>_<mode>.png
-NOTE = ""                                          # free text in dhm_measurements.jsonl
+NOTE = "Radial DOE Design first full print with Femtika"                                          # free text in dhm_measurements.jsonl
 # ==================================================================================================
 
 SKIPPED_TYPES = {"CORNER", "QRCODE", "DUMMY", "DIRECT"}
