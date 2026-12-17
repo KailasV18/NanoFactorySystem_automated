@@ -4615,3 +4615,15 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `test/backends`, `test/devices`, `test/test_experiment.py`, default dry run (golden command logs) 242 passed / 3 skipped; no `nfs_*` file appeared in the home folder during the run. The new controller test was not run against the old code (it would have written into the real home folder).
 - **Commits:** `9954ec8` fix(aerotech): keep execution copies out of the home folder [T236]; `cd9b97e` feat(tools): list and delete left-over execution files [T236]; bookkeeping in the following `docs(todo)` commit.
 - **Follow-ups:** on the lab PC: `python mains/clean_exec_files.py` (list), look at the list, then `--delete`. Generated programs (`…_automatic_program_….pgm`) are written to the working directory without a program folder; none found in `mains/`, the print callers pass real paths, so no todo.
+
+### 2026-12-17 13:03 CET — [T257] Where a run leaves files, and a lab check for left-overs
+- **Status:** done (the lab run itself is the maintainer's step, LAB_PC_CHECKS A9.18)
+- **Changes:**
+  - `mains/lab_checks/FILE_LOCATIONS.md` (new): every place a run writes to on the lab PC (data root, experiment folder and its contents, `__zline__` / `A3200.log` in the working folder, `~/nfs_exec`, `<experiment>/exec`, `%TEMP%\nanofactory_*`, `automatic_program` files, DHM PC storage) and the check procedure.
+  - `mains/lab_checks/file_locations_check.py` (new): `before` records the start time and the free space per drive; `after` walks the home folder (Temp included, the rest of AppData left out; no symlinks, junctions, caches), the working folder and the data roots, sorts the files written since the start into experiment data / overwritten every run / left over / elsewhere, writes `report.txt` and `found.txt`, exit code 1 on left-overs.
+  - `test/integration/test_file_locations_check.py` (new): clean run, every left-over kind, `after` without `before`.
+  - `.gitignore`: `/mains/lab_checks/file_locations_*/`.
+  - `TODO.md`: T257 → Done; T258 (generated programs from program objects never deleted) added to Open.
+- **Tests:** `test/integration/test_file_locations_check.py` + `test/devices/test_exec_files.py` 5 passed. A real `before` / `after` on this PC (state in the session scratchpad, not in the repo) took 56 s for the home walk and reported only Seafile's `repo.db` and two temp files as "elsewhere".
+- **Commits:** `359d9dc` feat(lab-checks): list where a run leaves files and find left-overs [T257]; bookkeeping in the following `docs(todo)` commit.
+- **Follow-ups:** T258. Run A9.18 around the next print on the lab PC.

@@ -331,6 +331,16 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 ### Phase B — Backlog (from T19 `todo_notes.md`, lab checks, follow-ups)
 
+- [ ] T258: Programs generated from a program object are never deleted (found during T257) [phase: B]
+  - Priority: low
+  - Size: S
+  - Depends on: –
+  - Observed: `Aerotech3200.run_program_as_task` and `LayeredObject.run_program_as_task` write a program object to
+    `<date>_<time>_automatic_program_<5 hex>.pgm` in the working folder (no `program_dir` on the real backend) and
+    never delete it (nor its `.OGM`). Experiments and lab checks pass files, so only `mains/debugging/execute_program.py`
+    and the old `LayeredObject` runner are affected.
+  - Acceptance: the generated program goes to `~/nfs_exec` (or a temp folder) and is deleted with its `.OGM` after the
+    run; `file_locations_check.py` reports no `automatic_program` file after `execute_program.py`.
 - [ ] T242: Projection of every sliced structure onto z = 0 as its footprint (maintainer request 2026-12-15) [phase: B]
   - Priority: medium
   - Size: M
@@ -735,6 +745,8 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 
 ## Done
+
+- [x] T257: Where a run leaves files on the lab PC, and a lab check for left-overs (maintainer request 2026-12-17) — 2026-12-17 — `mains/lab_checks/FILE_LOCATIONS.md` lists every place (experiment folder, files overwritten per run, temporary files, DHM PC); `mains/lab_checks/file_locations_check.py before` / `after` sorts every file written during a run into experiment data / overwritten / left over / elsewhere, fails on left-overs and records the free disk space before and after (data for T256); the lab run is LAB_PC_CHECKS A9.18 — commits: `359d9dc`.
 - [x] T236: Execution copies and compiled `.ogm` files pile up in the home folder of the lab PC (maintainer, lab 2026-12-10) — 2026-12-17 — without a program folder the ASCII execution copies go to `~/nfs_exec` (`SHORT_EXEC_DIR`), and the removal deletes the `.ogm` of the same stem; `mains/clean_exec_files.py` lists old `nfs_*.pgm` / `.ogm` (dry run, strict name pattern, ≥ 1 h old) and deletes them only with `--delete` after a question; the files on the lab PC are left for the maintainer to look at first — commits: `9954ec8`, `cd9b97e`.
 - [x] T255: Progress of the DHM captures of `take_dhm_measurements` (maintainer review 2026-12-17) — 2026-12-17 — `Experiment.measure(progress=…)` reports a `CaptureProgress` after every position and logs "position i / n of <structure>: <frames> frames, <elapsed> s, about <rest> s left" for multi-position series; `take_dhm_measurements` passes it through, `mains/dhm_measurements.py` prints structure s / S and every position — commits: `909e3aa`.
 - [x] T254: Overview of the running layer and part in the Run workspace and console (maintainer review 2026-12-17) — 2026-12-17 — `layer_started` carries layer j / N, new event `part_progress` (part k / m, file, line / total, state) from both loaders; the Run workspace shows structure i / n · layer j / N · part k / m with its line and lists the parts of the current layer with their state; progress stays out of the event list — commits: `20a4237`.
