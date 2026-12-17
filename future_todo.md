@@ -150,8 +150,8 @@ first), **Watch out for** (pitfalls and constraints), **Open questions** (for th
     line 52); needs trials on the machine.
   - N045 IFOV: a justified threshold for the speed value F (`programs/drawings/base.py`, about line 137);
     needs trials on the machine.
-  - N058 better choice of the task id (`programs/drawings/layered_objects.py:119`,
-    `devices/aerotech/__init__.py:179`).
+  - N058 better choice of the task id (`devices/aerotech/__init__.py`, `run_program_as_task`; the second
+    location `programs/drawings/layered_objects.py` was deleted with T259).
   - N073 `run_program_as_task`: the original author wanted to delete it; it is now the central way to
     print layers, so replace rather than delete (`devices/aerotech/__init__.py:159`).
   - N074 remove the previous program from the controller before loading the next one (bug of
