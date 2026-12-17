@@ -4627,3 +4627,15 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `test/integration/test_file_locations_check.py` + `test/devices/test_exec_files.py` 5 passed. A real `before` / `after` on this PC (state in the session scratchpad, not in the repo) took 56 s for the home walk and reported only Seafile's `repo.db` and two temp files as "elsewhere".
 - **Commits:** `359d9dc` feat(lab-checks): list where a run leaves files and find left-overs [T257]; bookkeeping in the following `docs(todo)` commit.
 - **Follow-ups:** T258. Run A9.18 around the next print on the lab PC.
+
+### 2026-12-17 13:17 CET — [T258] Delete programs generated from program objects
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/devices/aerotech/__init__.py`: `run_program_as_task` writes a program object next to the execution copies (`~/nfs_exec` without `program_dir`) instead of the working folder, deletes it once the copy exists (also if the copy fails) and gives the task the copy as `file_path` (same content; deleted with its `.ogm` on removal, T236).
+  - `nanofactorysystem/backends/real.py`: `program_dir` docstring.
+  - `test/backends/test_dummy_controller.py`: `test_a_generated_program_leaves_no_file_behind` (failed on the old code: the `automatic_program` file stayed in the working folder).
+  - `mains/lab_checks/FILE_LOCATIONS.md`: row of the generated programs.
+  - `TODO.md`: T258 → Done; T259 (`LayeredObject` cannot run) added.
+- **Tests:** `test/backends`, `test/devices`, `test/integration/test_file_locations_check.py` 182 passed / 3 skipped; `test/test_experiment.py` + `test/integration/test_dry_run_default_experiment.py` (golden command logs) 64 passed. No `nfs_*` or `automatic_program` file in the home folder afterwards.
+- **Commits:** `f5984bf` fix(aerotech): delete programs generated from program objects [T258] (its body says "the A3200 also compiled nothing for it": wrong, the A3200 compiles the execution copy, not the generated source; the rest is accurate); bookkeeping in the following `docs(todo)` commit.
+- **Follow-ups:** T259.
