@@ -601,23 +601,6 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
     remaining parts of the layer that already exist, also when `plan_from_stop` refuses the body ("switches the laser
     gate itself"); test with a NORMAL stage rectangle split into parts; nothing is exposed twice.
 
-- [ ] T236: Execution copies and compiled `.ogm` files pile up in the home folder of the lab PC (maintainer, lab 2026-12-10) [phase: 10]
-  - Priority: medium
-  - Size: S
-  - Observed: very many `.ogm` files in `C:\Users\Nanofactory`.
-  - Cause (found while noting it): the real backend has no program folder (`backends/real.py:43` returns None), so
-    `run_program_as_task` (ASCII path: corner markers, the IFOV-off program of T178, the axis exercise of T231,
-    ASCII-loader layers) writes its execution copy into `Path.home()` (`devices/aerotech/__init__.py:363`); the A3200
-    compiles a `.ogm` next to it, and the removal deletes only the `.pgm` copy (`__init__.py:395`). The library loader
-    is not affected (`<experiment>/exec`, `.pgm` and `.ogm` deleted, `loader.py:372`).
-  - Done when: execution copies go to a folder of the experiment (or a fixed `nfs_exec` folder) instead of the home
-    folder; the removal also deletes the `.ogm` of the same stem; a cleanup helper (dry run first, lists what it would
-    delete) removes the old `nfs_*.pgm` / `.ogm` files from the home folder; tests on the fake controller. The existing
-    files on the lab PC are deleted only after the maintainer has looked at the list.
-  - Seen again (maintainer review 2026-12-17): the `.ogm` files lie next to `nanofactory.json` (= the home folder,
-    `config.py:140`), several hundred to a thousand per print depending on the layer count. Also: the docstring of
-    `RealBackend.program_dir` says "current working directory", the code uses `Path.home()`; correct it with the fix.
-
 
 ## In Progress
 <!-- Claude Code moves a todo here when starting work. -->
@@ -752,6 +735,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 
 ## Done
+- [x] T236: Execution copies and compiled `.ogm` files pile up in the home folder of the lab PC (maintainer, lab 2026-12-10) — 2026-12-17 — without a program folder the ASCII execution copies go to `~/nfs_exec` (`SHORT_EXEC_DIR`), and the removal deletes the `.ogm` of the same stem; `mains/clean_exec_files.py` lists old `nfs_*.pgm` / `.ogm` (dry run, strict name pattern, ≥ 1 h old) and deletes them only with `--delete` after a question; the files on the lab PC are left for the maintainer to look at first — commits: `9954ec8`, `cd9b97e`.
 - [x] T255: Progress of the DHM captures of `take_dhm_measurements` (maintainer review 2026-12-17) — 2026-12-17 — `Experiment.measure(progress=…)` reports a `CaptureProgress` after every position and logs "position i / n of <structure>: <frames> frames, <elapsed> s, about <rest> s left" for multi-position series; `take_dhm_measurements` passes it through, `mains/dhm_measurements.py` prints structure s / S and every position — commits: `909e3aa`.
 - [x] T254: Overview of the running layer and part in the Run workspace and console (maintainer review 2026-12-17) — 2026-12-17 — `layer_started` carries layer j / N, new event `part_progress` (part k / m, file, line / total, state) from both loaders; the Run workspace shows structure i / n · layer j / N · part k / m with its line and lists the parts of the current layer with their state; progress stays out of the event list — commits: `20a4237`.
 - [x] T253: Results → Evaluation: the three image views are squeezed and cut off (colleague's GUI review 2026-12-17) — 2026-12-17 — the Devices dock is hidden while the Results tab is shown and comes back afterwards; with MIRA MI-107 every view keeps ≥ 360 px; the empty deviation view says that comparisons run on the DHM service — commits: `f634edb` (MIRA `3ca7ac8`).

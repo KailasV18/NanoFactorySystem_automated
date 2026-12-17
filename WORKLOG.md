@@ -4602,3 +4602,16 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `test/devices/test_program_loader.py` 22 passed; `test/gui` 36 passed (incl. the slow dummy run); experiment, default and spec dry runs, axis exercise, print journal, resume, run control 112 passed. Full suite not run (targeted tests only).
 - **Commits:** `d4136f8` feat(loader): report the progress of the running program part [T235]; `20a4237` feat(gui): show the running layer and part in the Run workspace [T254]; bookkeeping in the following `docs(todo)` commit.
 - **Follow-ups:** check the console output during a real print with the library loader (VS Code terminal and PowerShell). Note: the nfqt WORKLOG entry of Q8 carries 10:40, it was written about 10:55.
+
+### 2026-12-17 12:52 CET — [T236] Execution copies and .ogm files out of the home folder
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/devices/aerotech/__init__.py`: without `program_dir` the execution copies go to `SHORT_EXEC_DIR` (`~/nfs_exec`) instead of `Path.home()`; `program_removed` also deletes the `.ogm` of the same stem (any case).
+  - `nanofactorysystem/backends/real.py`: `program_dir` docstring corrected (it said "current working directory").
+  - `nanofactorysystem/devices/aerotech/exec_files.py` (new): `find_exec_files` (strict name pattern, minimum age) and `delete_exec_files`.
+  - `mains/clean_exec_files.py` (new): lists the files of the home folder and `~/nfs_exec`; deletes only with `--delete` after a question.
+  - `test/backends/test_dummy_controller.py`, `test/devices/test_exec_files.py` (new): copy folder, `.ogm` removal, listing, dry run and confirmation.
+  - `TODO.md`: T236 → Done.
+- **Tests:** `test/backends`, `test/devices`, `test/test_experiment.py`, default dry run (golden command logs) 242 passed / 3 skipped; no `nfs_*` file appeared in the home folder during the run. The new controller test was not run against the old code (it would have written into the real home folder).
+- **Commits:** `9954ec8` fix(aerotech): keep execution copies out of the home folder [T236]; `cd9b97e` feat(tools): list and delete left-over execution files [T236]; bookkeeping in the following `docs(todo)` commit.
+- **Follow-ups:** on the lab PC: `python mains/clean_exec_files.py` (list), look at the list, then `--delete`. Generated programs (`…_automatic_program_….pgm`) are written to the working directory without a program folder; none found in `mains/`, the print callers pass real paths, so no todo.
