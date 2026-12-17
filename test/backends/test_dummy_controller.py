@@ -398,3 +398,26 @@ def test_axis_exercise_programs_end_at_the_start_point_without_exposure(transpor
     assert (world.stage["X"], world.stage["Y"], world.stage["Z"]) == pytest.approx((1.3, 19.5, 20.0), abs=1e-9)
     assert world.exposures == [] and world.absolute
     assert world.clock.now - clock == pytest.approx(134.2, abs=1.5)  # about 134 s at 1 mm/s
+
+
+def test_without_program_folder_the_copies_go_to_nfs_exec_and_lose_their_ogm(tmp_path, transport, world):
+    # T236: the real backend has no program folder; the copies went to the home folder and their .ogm stayed
+    a3200 = Aerotech3200(transport_factory=lambda: transport)
+    a3200.short_exec_dir = tmp_path / "nfs_exec"
+    a3200.connect()
+    layer = tmp_path / "layer.pgm"
+    layer.write_text("DWELL 0.01\nEND PROGRAM\n")
+
+    task = a3200.run_program_as_task(layer, task_id=1)
+    exec_path, = a3200.exec_programs.values()
+    assert exec_path.parent == tmp_path / "nfs_exec"
+    compiled = exec_path.with_name(exec_path.stem.upper() + ".OGM")  # what the A3200 writes next to the copy
+    compiled.write_bytes(b"compiled")
+    unrelated = exec_path.with_name("nfs_abcdef_9999_other.ogm")
+    unrelated.write_bytes(b"other")
+    task.wait_to_finish(update_interval=0.01)
+    task.finish()
+
+    assert a3200.exec_programs == {}
+    assert sorted(p.name for p in (tmp_path / "nfs_exec").iterdir()) == [unrelated.name]
+    assert not list(Path.home().glob(exec_path.name))
