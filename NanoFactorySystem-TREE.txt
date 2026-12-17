@@ -139,7 +139,6 @@ NanoFactorySystem
 │   │   │   │   ├── hollow_structure.py
 │   │   │   │   ├── ifov_gratings.py
 │   │   │   │   ├── laser_segments.py
-│   │   │   │   ├── layered_objects.py
 │   │   │   │   ├── lens.py
 │   │   │   │   ├── lines.py
 │   │   │   │   ├── new
