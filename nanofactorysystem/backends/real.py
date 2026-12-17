@@ -43,9 +43,9 @@ class RealBackend:
     def program_dir(self) -> Optional[Path]:
         """ Return None: no program folder.
 
-        The z-line program and the controller log are then written to the current working directory,
-        programs generated on the fly too; the execution copies loaded over ASCII and their ``.ogm`` go to
-        ``devices.aerotech.SHORT_EXEC_DIR`` (``~/nfs_exec``, T236).
+        The z-line program and the controller log are then written to the current working directory; the
+        execution copies loaded over ASCII and their ``.ogm`` go to ``devices.aerotech.SHORT_EXEC_DIR``
+        (``~/nfs_exec``, T236), programs generated on the fly too (T258).
         """
 
         return None

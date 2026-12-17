@@ -421,3 +421,24 @@ def test_without_program_folder_the_copies_go_to_nfs_exec_and_lose_their_ogm(tmp
     assert a3200.exec_programs == {}
     assert sorted(p.name for p in (tmp_path / "nfs_exec").iterdir()) == [unrelated.name]
     assert not list(Path.home().glob(exec_path.name))
+
+
+def test_a_generated_program_leaves_no_file_behind(tmp_path, transport, world, monkeypatch):
+    # T258: a program object was written to <time>_automatic_program_<hex>.pgm in the working folder and kept
+    monkeypatch.chdir(tmp_path)
+    a3200 = Aerotech3200(transport_factory=lambda: transport)
+    a3200.short_exec_dir = tmp_path / "nfs_exec"
+    a3200.connect()
+    program = AeroBasicProgram()
+    program.send("DWELL 0.01")
+
+    task = a3200.run_program_as_task(program, task_id=1)
+    exec_path, = a3200.exec_programs.values()
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["nfs_exec"]  # nothing in the working folder
+    assert [p.name for p in (tmp_path / "nfs_exec").iterdir()] == [exec_path.name]  # only the copy that runs
+    assert task.file_path == exec_path and task.total_lines >= 1  # lines are read from the copy while it runs
+    exec_path.with_suffix(".OGM").write_bytes(b"compiled")
+    task.wait_to_finish(update_interval=0.01)
+    task.finish()
+
+    assert list((tmp_path / "nfs_exec").iterdir()) == []

@@ -35,7 +35,7 @@ run and says whether it is in one of the places below.
 | ASCII execution copies `nfs_<6 hex>_<4 digits>_<name>.pgm` and the `.OGM` the A3200 compiles next to them | `~/nfs_exec/` (since T236; before: directly in `~`) | the run, after each program; left over after a crash → `python mains/clean_exec_files.py` (list), `--delete` (after a question) |
 | Library-loader copies | `<experiment>/exec/` | the run, after each part |
 | Substrate picture of the layout check, dry runs | `%TEMP%\nanofactory_*\` | Windows temp cleanup only (small) |
-| Programs generated on the fly `<date>_<time>_automatic_program_<5 hex>.pgm` | working folder | **nobody**; written only when a program object instead of a file is run (`mains/debugging/execute_program.py`, the old `LayeredObject` runner in `aerobasic/programs/drawings/layered_objects.py`), not by experiments or the lab checks |
+| Programs generated on the fly `<date>_<time>_automatic_program_<5 hex>.pgm` (only `mains/debugging/execute_program.py`; experiments and lab checks pass files) | `~/nfs_exec/` | the run: deleted once its execution copy exists (T258; before: kept in the working folder) |
 
 ## 4. On the DHM PC (not seen by the check on the lab PC)
 
