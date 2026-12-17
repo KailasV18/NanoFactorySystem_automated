@@ -574,7 +574,8 @@ def take_dhm_measurements(experiment, structure: str, mode: str = "after_print",
                           n_frames: Optional[int] = None, backend=None, note: str = "",
                           opl_motor_um: Optional[float] = None, opl_scan: Optional[bool] = None,
                           optimize_exposure: bool = True,
-                          strategy_options: Optional[dict] = None) -> DhmMeasurementResult:
+                          strategy_options: Optional[dict] = None,
+                          progress: Optional[Callable] = None) -> DhmMeasurementResult:
     """ Take the DHM captures of one structure of an experiment in a measurement mode.
 
     The experiment is loaded, the structure found by name, the capture positions planned with the
@@ -609,6 +610,9 @@ def take_dhm_measurements(experiment, structure: str, mode: str = "after_print",
         per open experiment at the first planned position of the structure (x/y move, z unchanged).
     optimize_exposure : bool
         Optimise the exposure once per open experiment before the first capture (legacy DHM).
+    progress : callable, optional
+        ``progress(CaptureProgress)`` after every position (T255; see :meth:`Experiment.measure`); the
+        experiment log gets one line per position in any case.
 
     Returns
     -------
@@ -629,7 +633,7 @@ def take_dhm_measurements(experiment, structure: str, mode: str = "after_print",
                                          size_um=size_um, fov_um=fov_um, settings=settings, seed=seed,
                                          n_frames=n_frames, note=note, opl_motor_um=opl_motor_um,
                                          opl_scan=opl_scan, optimize_exposure=optimize_exposure,
-                                         strategy_options=strategy_options)
+                                         strategy_options=strategy_options, progress=progress)
 
     if getattr(experiment.system, "dhm_measurement", None) is None:
         raise RuntimeError("the experiment was opened without the DHM; open it with open_for_measurement() or "
@@ -673,7 +677,8 @@ def take_dhm_measurements(experiment, structure: str, mode: str = "after_print",
     cx, cy = plan.center_now_um
     try:
         experiment.measure({"X": cx / 1000.0, "Y": cy / 1000.0}, structure=structure, phase=phase,
-                           dhm_image_count=plan.n_frames, offsets_um=plan.offsets_um, run_id=run_id)
+                           dhm_image_count=plan.n_frames, offsets_um=plan.offsets_um, run_id=run_id,
+                           **({} if progress is None else {"progress": progress}))
         status = "complete"
     except KeyboardInterrupt:
         error = "interrupted by the operator"

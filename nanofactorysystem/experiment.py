@@ -126,6 +126,35 @@ class AxisExerciseError(RuntimeError):
         self.k, self.n, self.last_line = k, n, last_line
 
 
+@dataclasses.dataclass(frozen=True)
+class CaptureProgress:
+    """Progress of a capture series after one position (T255).
+
+    Attributes
+    ----------
+    structure, phase : str
+    done, total : int
+        Positions taken so far and positions of the series.
+    frames : int
+        Holograms taken at this position (0 without DHM).
+    elapsed_s, remaining_s : float
+        Time since the series started, and the estimated time left (mean time per position).
+    """
+
+    structure: str
+    phase: str
+    done: int
+    total: int
+    frames: int
+    elapsed_s: float
+    remaining_s: float
+
+    def text(self) -> str:
+        """``position i / n of <structure>: <frames> frames, <elapsed> s, about <rest> s left``."""
+        return (f"position {self.done} / {self.total} of {self.structure}: {self.frames} frames, "
+                f"{self.elapsed_s:.0f} s, about {self.remaining_s:.0f} s left")
+
+
 class CornerPosition(Enum):
     TL = 0
     TR = 1
@@ -3511,6 +3540,7 @@ class Experiment(object):
                 dhm_image_count: int = 0,
                 offsets_um: Optional[list[tuple[float, float]]] = None,
                 run_id: str = "",
+                progress: Optional[Callable[[CaptureProgress], None]] = None,
                 ) -> list[tuple[Optional[Container], Optional[ImageContainer]]]:
         """ Take DHM and camera captures at one or more positions.
 
@@ -3542,6 +3572,11 @@ class Experiment(object):
         run_id : str, optional
             Measurement run (``take_dhm_measurements``, T249): stored in every
             capture with ``series_status = "running"``.
+        progress : callable, optional
+            ``progress(CaptureProgress)`` after every position (T255); its
+            exceptions are logged and do not stop the captures. With more than
+            one position every position also writes one log line with the
+            elapsed and the estimated remaining time.
 
         Returns
         -------
@@ -3588,6 +3623,7 @@ class Experiment(object):
                 dhm = flow = None  # the positions of the offsets below get camera captures only
 
         results = []
+        started = time.time()
         for index, (dx, dy) in enumerate(offsets):
             target = dict(coordinate)
             target["X"] += dx / 1000
@@ -3639,16 +3675,35 @@ class Experiment(object):
                 camera_container = None
 
             results.append((dhm_container, camera_container))
+            self._report_capture_progress(progress, structure, phase, index + 1, len(offsets),
+                                          dhm_image_count if dhm_container is not None else 0, started)
 
         return results
+
+    def _report_capture_progress(self, progress, structure: str, phase: str, done: int, total: int,
+                                 frames: int, started: float) -> None:
+        """ One log line per position of a multi-position capture and the progress callback (T255). """
+
+        elapsed = time.time() - started
+        info = CaptureProgress(structure=structure, phase=phase, done=done, total=total, frames=int(frames),
+                               elapsed_s=round(elapsed, 1),
+                               remaining_s=round(elapsed / done * (total - done), 1))
+        if total > 1:
+            self.log.info(info.text())
+        if progress is not None:
+            try:
+                progress(info)
+            except Exception as error:  # noqa: BLE001 - a display must not stop the captures
+                self.log.error(f"Capture progress display failed: {error}")
 
     def measure(self, coordinate: Coordinate, *, structure: str,
                 phase: Literal["before", "layer", "after"] = "layer", layer_id: int = -1,
                 dhm_image_count: int = 0, offsets_um: Optional[list[tuple[float, float]]] = None,
-                run_id: str = ""):
+                run_id: str = "", progress: Optional[Callable[["CaptureProgress"], None]] = None):
         self.events.emit("capture_started", structure=structure, layer_id=layer_id, data={"phase": phase})
         results = self._measure(coordinate, structure=structure, phase=phase, layer_id=layer_id,
-                                dhm_image_count=dhm_image_count, offsets_um=offsets_um, run_id=run_id)
+                                dhm_image_count=dhm_image_count, offsets_um=offsets_um, run_id=run_id,
+                                progress=progress)
         self.events.emit("capture_finished", structure=structure, layer_id=layer_id,
                          data={"phase": phase, "n": len(results)})
         self._checkpoint("capture", structure=structure, layer_id=layer_id)  # T97
