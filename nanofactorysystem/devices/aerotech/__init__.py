@@ -26,7 +26,8 @@ EXEC_PROGRAM_PREFIX = "nfs_"
 #: Longest program path known to load with ``PROGRAM LOAD`` over ASCII (lab session 3b, 2026-11-30: 160-185
 #: characters loaded, 191 and more were refused with "The program file could not be opened"; T154).
 MAX_LOAD_PATH_CHARS = 185
-#: Short folder for execution copies whose path in ``program_dir`` would be too long (T154)
+#: Folder of the execution copies when there is no ``program_dir`` (real backend, T236), and short folder for
+#: copies whose path in ``program_dir`` would be too long (T154)
 SHORT_EXEC_DIR = Path.home() / "nfs_exec"
 
 
@@ -349,6 +350,8 @@ class AerotechController:
     def _exec_copy(self, path: Path) -> Path:
         """ Copy a program file to the next fresh execution name and register it (T152).
 
+        The copy goes to ``program_dir``, or to :data:`SHORT_EXEC_DIR` when there is none (the real
+        backend; before T236 it went to the home folder, where the compiled ``.ogm`` files piled up).
         On the real controller a copy whose path would be longer than
         :data:`MAX_LOAD_PATH_CHARS` goes to :data:`SHORT_EXEC_DIR` instead (T154:
         ``PROGRAM LOAD`` cannot open long paths). The attributes
@@ -360,7 +363,8 @@ class AerotechController:
             If even the path in the short folder is too long.
         """
 
-        exec_dir = self.program_dir if self.program_dir is not None else Path.home()
+        short_default = Path(getattr(self, "short_exec_dir", SHORT_EXEC_DIR))
+        exec_dir = self.program_dir if self.program_dir is not None else short_default
         self._exec_counter += 1
         name = exec_program_name(self.exec_session, self._exec_counter, path.stem)
         exec_path = Path(exec_dir) / name
@@ -381,7 +385,10 @@ class AerotechController:
         return exec_path
 
     def program_removed(self, name: str) -> None:
-        """ Forget a removed execution copy and delete its file; unknown names are ignored.
+        """ Forget a removed execution copy and delete it and its compiled ``.ogm``; unknown names are ignored.
+
+        ``PROGRAM LOAD`` compiles the copy into an ``.ogm`` of the same stem next to it (any case of the
+        extension); it is deleted together with the copy (T236).
 
         Parameters
         ----------
@@ -391,10 +398,12 @@ class AerotechController:
         exec_path = self.exec_programs.pop(name, None)
         if exec_path is None:
             return
-        try:
-            exec_path.unlink(missing_ok=True)
-        except OSError as error:
-            self.api.logger.warning(f"Could not delete the execution copy {exec_path}: {error}")
+        compiled = [p for p in exec_path.parent.glob(exec_path.stem + ".*") if p.suffix.lower() == ".ogm"]
+        for path in (exec_path, *compiled):
+            try:
+                path.unlink(missing_ok=True)
+            except OSError as error:
+                self.api.logger.warning(f"Could not delete the execution file {path}: {error}")
 
     def run_program_synchron(self, program: AeroBasicProgram):
         for line in program:
