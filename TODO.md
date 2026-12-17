@@ -583,7 +583,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
   - Size: S
   - Depends on: nfqt Q7 merged (for (a) and (c))
   - Done when: (a) the empty Results plots show a short placeholder ("No run loaded") instead of black axes;
-    (b) the Log dock starts small (or tabbed with another dock) so the workspace gets the height; (c) the layout map
+    (b) replaced by T252 (maintainer 2026-12-17: the log must stay readable; the workspaces scroll instead); (c) the layout map
     (`gui/panels/layout_map.py`) calls `nfqt.plots.plain_axes`, so µm values are never shown with an SI scale factor;
     (d) T229 (b) and (c) remain there. Each with a test. Not part of it: the "STOP NOW" bar stays red at all times
     (safety convention: the stop control is always recognisable).
@@ -601,17 +601,6 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
     remaining parts of the layer that already exist, also when `plan_from_stop` refuses the body ("switches the laser
     gate itself"); test with a NORMAL stage rectangle split into parts; nothing is exposed twice.
 
-- [ ] T235: Layer progress display is missing when printing with the library loader (maintainer, lab 2026-12-10) [phase: 10]
-  - Priority: medium
-  - Size: S
-  - Observed: started from VS Code, the overview of how far the current layer is printed and how much is left is gone.
-  - Likely cause (found while noting it): the progress bar (`tqdm`, "Task 1 running... n / N lines") exists only in
-    `Task.wait_to_finish` (`devices/aerotech/task.py:234`), i.e. the ASCII loader. The library loader is the default
-    since 2026-11-30; `ProgramRunner` (`devices/aerotech/loader.py`) polls the program line without showing it. VS Code is
-    probably not the cause; check with `program_loader="ascii"` in the same terminal.
-  - Done when: the library loader shows per part the current line, the total, the part k / n and the layer (console
-    and log at a sensible interval, not one log line per poll), in the VS Code terminal as well as in a plain
-    PowerShell; a test checks the progress callback on the dummy loader.
 - [ ] T236: Execution copies and compiled `.ogm` files pile up in the home folder of the lab PC (maintainer, lab 2026-12-10) [phase: 10]
   - Priority: medium
   - Size: S
@@ -629,61 +618,6 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
     `config.py:140`), several hundred to a thousand per print depending on the layer count. Also: the docstring of
     `RealBackend.program_dir` says "current working directory", the code uses `Path.home()`; correct it with the fix.
 
-- [ ] T251: "Save experiment spec (as)…" does nothing without a loaded spec (colleague's GUI review 2026-12-17) [phase: 10]
-  - Priority: low
-  - Size: S
-  - Depends on: –
-  - Observed: File → "Save experiment spec as…" gives no reaction when no spec is open; `SystemWindow.ask_save_as`
-    and `save` return silently (`gui/app.py:354-368`).
-  - Done when: both save actions are disabled (greyed out) while `experiment_ws.model` is None and enabled after
-    "Open experiment spec…" / a recent file; the tool tip of a disabled action says "No experiment spec loaded";
-    an offscreen test checks both states.
-- [ ] T252: Make the Log dock of the system GUI readable (colleague's GUI review 2026-12-17) [phase: 10]
-  - Priority: medium
-  - Size: S
-  - Depends on: nfqt Q8
-  - Observed: only 2 lines are visible, 6 with the window maximised; an offscreen render at 1920 × 1080 gave a
-    dock height of 86 px (about 4 lines). The `LogDock` has no minimum height and no start size
-    (`nfqt/docks.py:59`).
-  - Conflicts with T230 (b) ("Log dock starts small"). Proposal: T230 (b) is replaced by this todo; the dock
-    starts at about 8 lines, can be enlarged and floated, and the size is kept in the session.
-  - Done when: with nfqt Q8 the system GUI shows at least 8 log lines on a 1920 × 1080 screen on the first start,
-    a level filter (Info / Warning / Error) is available, the dock size survives a restart; offscreen test of the
-    start height.
-- [ ] T253: Results → Evaluation: the three image views are squeezed and cut off (colleague's GUI review 2026-12-17) [phase: 10]
-  - Priority: medium
-  - Size: S
-  - Depends on: MIRA MI-107
-  - Observed: "the Deviation view is not centred, parts of the graph are missing". An offscreen render at
-    1920 × 1080 shows target, measured and deviation at about 160 px width each: the settings column of the
-    `DeviationViewer` and the Devices dock on the right take most of the width, so the plot titles and colour bars
-    are cut at the right edge; the deviation view is the right-most one. In this GUI the deviation view stays empty
-    anyway ("Compare" disabled, `gui/embedded.py:130`).
-  - Done when: after MI-107 the Results workspace gives the views enough width (e.g. the Devices dock is hidden or
-    tabbed while the Results tab is active); at 1920 × 1080 every view shows its full title and colour bar
-    (offscreen test on the view widths); the empty deviation view says why it is empty ("comparisons run on the
-    DHM service") instead of showing empty axes.
-- [ ] T254: Overview of the running layer and part in the Run workspace and console (maintainer review 2026-12-17) [phase: 10]
-  - Priority: medium
-  - Size: M
-  - Depends on: T235 (progress callback of the library loader)
-  - Observed: during a print there is no overview of the part of the program that runs now, i.e. the layers and
-    the parts (sub-programs) of a layer. The Run workspace shows only "Structure <name> · layer <id>"
-    (`gui/panels/run.py:205`), without totals; parts do not appear as `RunEvent`s.
-  - Done when: console log and Run workspace show structure i / n, layer j / N of the structure, part k / m of the
-    layer with the part's file name, and (from T235) line / total of the running part; the Run workspace lists the
-    parts of the current layer with their state (waiting / compiling / running / done / failed); `RunEvent`s for
-    part start and end; test with the dummy backend on a layer split into parts.
-- [ ] T255: Progress of the DHM captures of `take_dhm_measurements` (`after_print` and other modes) (maintainer review 2026-12-17) [phase: B]
-  - Priority: medium
-  - Size: S
-  - Depends on: –
-  - Observed: during the `after_print` captures there is no overview of how many holograms / positions are done.
-    `take_dhm_measurements` logs the plan once (`analysis/dhm_measurements.py:653`); `Experiment.measure` loops over
-    the offsets (`experiment.py:3591`) without a progress line.
-  - Done when: per position one log line "position i / n of <structure>: <frames> frames, <elapsed> s, about <rest> s
-    left" (console of `mains/dhm_measurements.py` and the experiment log), plus "structure s / S" when several
-    structures are measured; a progress callback that the GUI can use later; test with the dummy DHM.
 
 ## In Progress
 <!-- Claude Code moves a todo here when starting work. -->
@@ -818,6 +752,12 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 
 ## Done
+- [x] T255: Progress of the DHM captures of `take_dhm_measurements` (maintainer review 2026-12-17) — 2026-12-17 — `Experiment.measure(progress=…)` reports a `CaptureProgress` after every position and logs "position i / n of <structure>: <frames> frames, <elapsed> s, about <rest> s left" for multi-position series; `take_dhm_measurements` passes it through, `mains/dhm_measurements.py` prints structure s / S and every position — commits: `909e3aa`.
+- [x] T254: Overview of the running layer and part in the Run workspace and console (maintainer review 2026-12-17) — 2026-12-17 — `layer_started` carries layer j / N, new event `part_progress` (part k / m, file, line / total, state) from both loaders; the Run workspace shows structure i / n · layer j / N · part k / m with its line and lists the parts of the current layer with their state; progress stays out of the event list — commits: `20a4237`.
+- [x] T253: Results → Evaluation: the three image views are squeezed and cut off (colleague's GUI review 2026-12-17) — 2026-12-17 — the Devices dock is hidden while the Results tab is shown and comes back afterwards; with MIRA MI-107 every view keeps ≥ 360 px; the empty deviation view says that comparisons run on the DHM service — commits: `f634edb` (MIRA `3ca7ac8`).
+- [x] T252: Make the Log dock of the system GUI readable (colleague's GUI review 2026-12-17; replaces T230 (b)) — 2026-12-17 — cause: the workspaces' minimum height (565 px) squeezed the log on small or scaled screens; each workspace now scrolls, and nfqt Q8 gives the log ≥ 5 lines, 8 on a first start, a level filter and "Copy all" — commits: `f634edb` (nfqt `42ccb3b`).
+- [x] T251: "Save experiment spec (as)…" does nothing without a loaded spec (colleague's GUI review 2026-12-17) — 2026-12-17 — both actions are disabled while no spec is loaded; the tool tip says why — commits: `f634edb`.
+- [x] T235: Layer progress display is missing when printing with the library loader (maintainer, lab 2026-12-10) — 2026-12-17 — `ProgramRunner(on_progress=…)` reports a `PartProgress` (layer, part k / n, line / total, elapsed) at the start, every 2 s and at the end of a part, and logs it every 15 s (plain log lines, so the VS Code terminal and PowerShell show the same); dummy-loader tests — commits: `d4136f8`.
 - [x] T250: `--mark-aborted` for DHM captures taken before T249 (maintainer request 2026-12-15, DOE_circle_V4) — 2026-12-15 — `untracked_dhm_captures`, `mark_untracked_dhm_captures` (series status `aborted` in the file, one log line per structure with mode and capture ids, so a complete rerun supersedes them; marked once only); option `--mark-aborted` in `mains/dhm_measurements.py` — commits: see WORKLOG.
 - [x] T249: Mark incomplete DHM measurement series (maintainer request 2026-12-15) — 2026-12-15 — `run_id` and `series_status` (`running` / `complete` / `aborted` / `superseded`) in every capture of `take_dhm_measurements` (`ExperimentStore.set_series_status`); start and end line per run in `dhm_measurements.jsonl`, also after Ctrl+C or an error; a complete run marks earlier unfinished runs of the structure in the same mode superseded, captures are kept; `read_dhm_measurement_log(final_only=True)` — commits: see WORKLOG.
 - [x] T248: Capture strategy `ring_grid` (maintainer request 2026-12-15: 50 µm spacing, 15 frames, ring kept) — 2026-12-15 — `measurement.plan.plan_grid` (anchor ring first, fixed raster with pitch ≤ `step_um`, no coverage lattices; 2050 µm → 1764 instead of ≈ 4800 positions), strategy `ring_grid` with `strategy_options`, default of `mains/dhm_measurements.py` (`STEP_UM = 50`, `N_FRAMES = 15`); `coverage()` via a 2-D difference array (same result, planning of mm structures no longer takes minutes) — commits: see WORKLOG.

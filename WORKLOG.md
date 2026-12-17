@@ -4568,3 +4568,37 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** none (todo bookkeeping only); an offscreen render of `SystemWindow` (nfs venv, 1920 × 1080) gave the view widths and the Log dock height quoted in T252 / T253.
 - **Commits:** see `git log` of branch `docs/review-2026-12-17-todos`
 - **Follow-ups:** nfqt Q8, MIRA MI-107; T256 waits for data from the lab PC.
+
+### 2026-12-17 12:16 CET — [T251, T252, T253] GUI review findings: save actions, readable log, Results width
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/gui/app.py`: save actions disabled without a spec (tool tip); every workspace in a `QScrollArea` (`pages`, `show_workspace`, `current_workspace`); Devices dock hidden while the Results tab is shown and restored afterwards.
+  - `nanofactorysystem/gui/embedded.py`: placeholder text of the empty deviation view.
+  - `test/gui/test_window_review.py` (new): tests for T251–T253.
+- **Tests:** `pytest test/gui` 35 passed (nfs venv with nfqt `feat/q8-readable-log-dock` and MIRA `feat/mi-107-deviation-layout`); the three new tests fail against the old code.
+- **Finding:** the 2-line log came from the workspaces' minimum height (565 px; window minimum 739 px on a 1280 × 720 screen), not from the dock.
+- **Commits:** `f634edb` fix(gui): save actions, readable log and Results width [T251-T253]
+- **Follow-ups:** T230 (b) replaced by T252. Look at the GUI on the lab PC screen.
+
+### 2026-12-17 12:16 CET — [T255] Progress of DHM capture series
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/experiment.py`: `CaptureProgress`; `Experiment.measure(progress=…)`, one log line per position of a multi-position series.
+  - `nanofactorysystem/analysis/dhm_measurements.py`: `take_dhm_measurements(progress=…)` (passed only when set).
+  - `mains/dhm_measurements.py`: "structure s / S" and one line per position on the console.
+  - `test/analysis/test_dhm_measurements.py`: text test; dummy-backend run checks callback and log lines.
+- **Tests:** `test/analysis` + `test/integration/test_dhm_measurement_script.py` 56 passed; `test/test_experiment.py`, default dry run (golden command logs), DHM service dry run, experiment chain 85 passed.
+- **Commits:** `909e3aa` feat(analysis): show the progress of DHM capture series [T255]
+- **Follow-ups:** –
+
+### 2026-12-17 12:16 CET — [T235, T254] Progress of the running layer part (console, log, Run workspace)
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/devices/aerotech/loader.py`: `PartProgress`; `ProgramRunner(on_progress, progress_interval_s=2, progress_log_s=15)`.
+  - `nanofactorysystem/experiment.py`: `layer_started` with layer j / N, `part_progress` events from both loaders (`_part_event`).
+  - `nanofactorysystem/gui/panels/run.py`: status line structure · layer · part with line, list of the parts of the current layer.
+  - `test/devices/test_program_loader.py`, `test/gui/test_panel_run.py`: progress and overview tests.
+  - `TODO.md`: T235, T251–T255 → Done; T230 (b) replaced by T252.
+- **Tests:** `test/devices/test_program_loader.py` 22 passed; `test/gui` 36 passed (incl. the slow dummy run); experiment, default and spec dry runs, axis exercise, print journal, resume, run control 112 passed. Full suite not run (targeted tests only).
+- **Commits:** `d4136f8` feat(loader): report the progress of the running program part [T235]; `20a4237` feat(gui): show the running layer and part in the Run workspace [T254]; bookkeeping in the following `docs(todo)` commit.
+- **Follow-ups:** check the console output during a real print with the library loader (VS Code terminal and PowerShell). Note: the nfqt WORKLOG entry of Q8 carries 10:40, it was written about 10:55.
