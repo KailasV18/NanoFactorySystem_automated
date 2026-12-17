@@ -3,8 +3,9 @@
 - Start of the experiment of the Experiment workspace with an explicit backend choice: DUMMY (a dry
   run on simulated hardware, ``backends.dummy.dry_run``) or REAL (confirmed with the target values,
   decision S-G3); the operator name is required (S-G8).
-- Progress from ``RunEvent``s only: structure i / n, layer, elapsed time, event list (filter: warnings
-  and errors), run state in the header.
+- Progress from ``RunEvent``s only: structure i / n, layer j / N, part k / m with its line, the parts of
+  the current layer with their state (T254), elapsed time, event list (filter: warnings and errors), run
+  state in the header.
 - Commands only through ``RunControl``: pause after layer, resume, abort after layer / structure,
   STOP NOW (labelled as a software stop, not an emergency stop).
 - Questions of the run (recovery R2 / R3, the step questions) as modal dialogs without timeout (S-G5).
@@ -94,6 +95,10 @@ class RunPanel(QWidget):
         self.progress = QProgressBar(self)
         self.progress.setRange(0, 1)
         self.elapsed_label = QLabel("", self)
+        self.parts_label = QLabel(self.tr("Parts of the current layer"), self)
+        self.parts_list = QListWidget(self)
+        self.parts_list.setMaximumHeight(110)
+        self._where: dict[str, str] = {}
         self.events_list = QListWidget(self)
         self.warnings_only = QCheckBox(self.tr("Warnings and errors only"), self)
 
@@ -117,6 +122,8 @@ class RunPanel(QWidget):
         layout.addWidget(self.status_label)
         layout.addWidget(self.progress)
         layout.addWidget(self.elapsed_label)
+        layout.addWidget(self.parts_label)
+        layout.addWidget(self.parts_list)
         layout.addLayout(controls)
         layout.addWidget(self.stop_button)
         layout.addWidget(self.restart_button)
@@ -196,15 +203,27 @@ class RunPanel(QWidget):
             self.structure_status.emit(event.structure, "running")
             self.structures_total = event.total or self.structures_total
             self.progress.setRange(0, max(self.structures_total, 1))
-            self.status_label.setText(self.tr("Structure {i}/{n} {name}").format(
-                i=(event.done or 0) + 1, n=self.structures_total, name=event.structure))
+            self._where = {"structure": self.tr("Structure {i}/{n} {name}").format(
+                i=(event.done or 0) + 1, n=self.structures_total, name=event.structure)}
+            self.parts_list.clear()
+            self._show_where()
         elif kind == "structure_finished":
             self.structure_status.emit(event.structure, str(event.data.get("status", "printed")))
             self.structures_done = event.done or self.structures_done + 1
             self.progress.setValue(self.structures_done)
         elif kind == "layer_started":
-            self.status_label.setText(self.tr("Structure {name} · layer {layer}").format(
-                name=event.structure, layer=event.layer_id))
+            self._where.setdefault("structure", self.tr("Structure {name}").format(name=event.structure))
+            layer = self.tr("layer {layer}").format(layer=event.layer_id)
+            if event.done is not None and event.total:
+                layer += f" ({event.done}/{event.total})"
+            self._where["layer"] = layer
+            self._where.pop("part", None)
+            self.parts_list.clear()
+            self._show_where()
+        elif kind == "part_progress":
+            self._on_part(event)
+            if (event.data or {}).get("state") != "failed":
+                return  # progress is shown above; only a failed part goes into the event list
         elif kind == "paused":
             self._set_state(self.backend, "paused")
         elif kind == "resumed":
@@ -218,6 +237,30 @@ class RunPanel(QWidget):
             if event.message:
                 text += f": {event.message}"
             self.events_list.addItem(text)
+
+    def _show_where(self) -> None:
+        self.status_label.setText(" · ".join(self._where[k] for k in ("structure", "layer", "part")
+                                             if k in self._where))
+
+    def _on_part(self, event: Any) -> None:
+        """A part of the current layer started, progressed or ended (T254)."""
+        data = event.data or {}
+        k, n = event.done or 1, event.total or 1
+        while self.parts_list.count() < n:
+            i = self.parts_list.count() + 1
+            self.parts_list.addItem(self.tr("part {k}/{n}: waiting").format(k=i, n=n))
+        line, lines = data.get("line"), data.get("lines")
+        state = {"running": self.tr("running"), "done": self.tr("done"),
+                 "failed": self.tr("failed")}.get(data.get("state"), str(data.get("state")))
+        progress = ""
+        if line is not None and lines:
+            progress = self.tr(", line {line} / {lines} ({p:.0f} %)").format(
+                line=line, lines=lines, p=100.0 * min(max(line / lines, 0.0), 1.0))
+        self.parts_list.item(k - 1).setText(self.tr("part {k}/{n} {name}: {state}{progress}").format(
+            k=k, n=n, name=data.get("part", ""), state=state, progress=progress))
+        self.parts_list.setCurrentRow(k - 1)
+        self._where["part"] = self.tr("part {k}/{n}{progress}").format(k=k, n=n, progress=progress)
+        self._show_where()
 
     def _on_question(self, question: str, answer: Callable[[bool], None]) -> None:
         answer(self.ask(question))

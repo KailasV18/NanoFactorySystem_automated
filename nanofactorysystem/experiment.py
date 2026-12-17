@@ -32,8 +32,8 @@ from nanofactorysystem.stitching.tiling import SETTLE_DWELL_S
 from nanofactorysystem.aerobasic.ascii import AerotechError
 from nanofactorysystem.devices.aerotech.health import (EXEC_PROGRAM_NAMES, HealthReport, controller_health,
                                                        recover_r0, recover_r1, reset_controller)
-from nanofactorysystem.devices.aerotech.loader import (DEFAULT_KB_PER_LINE, MemoryBudget, ProgramRunner,
-                                                       last_statement_line, max_part_lines)
+from nanofactorysystem.devices.aerotech.loader import (DEFAULT_KB_PER_LINE, MemoryBudget, PartProgress,
+                                                       ProgramRunner, last_statement_line, max_part_lines)
 from nanofactorysystem.print_journal import append_event, layer_parts as journal_layer_parts, read_events
 from nanofactorysystem.aerobasic.programs import AeroBasicProgram
 from nanofactorysystem.aerobasic.programs.drawings import DrawableObject, DrawableAeroBasicProgram
@@ -2290,7 +2290,15 @@ class Experiment(object):
                 self._journal("end", name, layer_id, part, status=event, line=line)
 
         return ProgramRunner(self._loader, self.a3200.api, self.memory_budget(), exec_dir=self.path / "exec",
-                             logger=self.log, on_part=on_part)
+                             logger=self.log, on_part=on_part,
+                             on_progress=lambda info: self._part_event(name, info))
+
+    def _part_event(self, name: Optional[str], info: PartProgress) -> None:
+        """ ``part_progress`` event of the running layer part (T254; both loaders). """
+
+        self.events.emit("part_progress", structure=name, layer_id=info.key, done=info.k, total=info.n,
+                         data={"part": info.part, "line": info.line, "lines": info.lines,
+                               "elapsed_s": info.elapsed_s, "state": info.state})
 
     def check_controller(self, context: str, *, recover: bool = False,
                          structure: Optional[str] = None) -> HealthReport:
@@ -2452,6 +2460,7 @@ class Experiment(object):
         resume_from = dict(resume_from or {})
         remaining = [(self._layer_id(f), Path(f)) for f in files]
         paths = dict(remaining)
+        layer_number = {lid: index for index, (lid, _) in enumerate(remaining, start=1)}  # T254: layer j / N
         parts_of: dict[int, list[Path]] = {}
         for layer_id, path in remaining:
             parts_of[layer_id] = (self._rest_of_layer(name, layer_id, path, resume_from[layer_id])
@@ -2474,12 +2483,14 @@ class Experiment(object):
             following = next((lid for lid, _ in remaining if lid not in done), None)
             self._checkpoint("layer", structure=name, layer_id=following)
             if following is not None:
-                self.events.emit("layer_started", structure=name, layer_id=following)
+                self.events.emit("layer_started", structure=name, layer_id=following, done=layer_number[following],
+                                 total=len(layer_number))
             layer_start[0] = utc_timestamp()
 
         if remaining:
             self._checkpoint("layer", structure=name, layer_id=remaining[0][0])
-            self.events.emit("layer_started", structure=name, layer_id=remaining[0][0])
+            self.events.emit("layer_started", structure=name, layer_id=remaining[0][0],
+                             done=layer_number[remaining[0][0]], total=len(layer_number))
         while remaining:
             # Layers continued behind their stop have nothing left to print
             while remaining and not parts_of[remaining[0][0]]:
@@ -2547,13 +2558,19 @@ class Experiment(object):
 
         for k, part in enumerate(parts, start=1):
             task = None
+            lines = last_statement_line(Path(part))
+            begun = time.time()
             try:
                 task = self.a3200.run_program_as_task(part, task_id=1)
                 # Right after the start: if the process dies while the part runs, the restart knows it ran (T182)
                 self._journal("start", name, layer_id, Path(part))
+                # T254: the line progress of the ASCII path stays the tqdm bar of Task.wait_to_finish
+                self._part_event(name, PartProgress(layer_id, Path(part).name, k, len(parts), 0, lines, 0.0))
                 task.wait_to_finish()
                 task.finish()
                 self._journal("end", name, layer_id, Path(part), status="ok", line=last_statement_line(Path(part)))
+                self._part_event(name, PartProgress(layer_id, Path(part).name, k, len(parts), lines, lines,
+                                                    round(time.time() - begun, 1), "done"))
                 if k < len(parts):  # the last part gets its exercise after the layer is recorded (T231)
                     self._after_part(name, layer_id, layer_path, Path(part), k, len(parts),
                                      last_statement_line(Path(part)))
@@ -2578,6 +2595,8 @@ class Experiment(object):
                     # run_program_as_task cleans up after its own failures
                     task.abort()
                 self._journal("end", name, layer_id, Path(part), status="failed", line=line)
+                self._part_event(name, PartProgress(layer_id, Path(part).name, k, len(parts), line, lines,
+                                                    round(time.time() - begun, 1), "failed"))
                 stop = self._layer_stop(layer_path, Path(part), line)
                 if len(parts) == 1:
                     error.layer_stop = stop
@@ -3112,11 +3131,12 @@ class Experiment(object):
                                                      name, structure_center_absolute_mm, dhm_image_count,
                                                      resume_from)
             layer_indices = []
-        for index in layer_indices:
+        for number, index in enumerate(layer_indices, start=1):
             layer_pgm_path = Path(pgm_files_list[index])
             layer_id = self._layer_id(layer_pgm_path)
             self._checkpoint("layer", structure=name, layer_id=layer_id)  # T97: never inside a layer
-            self.events.emit("layer_started", structure=name, layer_id=layer_id)
+            self.events.emit("layer_started", structure=name, layer_id=layer_id, done=number,
+                             total=len(layer_indices))
             started = utc_timestamp()
             if layer_id in resume_from:
                 parts = self._rest_of_layer(name, layer_id, layer_pgm_path, resume_from[layer_id])
