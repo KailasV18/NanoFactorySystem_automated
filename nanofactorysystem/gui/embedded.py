@@ -130,6 +130,9 @@ class ResultsWorkspace(QWidget):
         self.deviation.compare_button.setEnabled(False)
         self.deviation.compare_button.setToolTip(self.tr("Comparisons run on the DHM service; the "
                                                          "Work-PC only displays stored results."))
+        # T253: say why the deviation stays empty here instead of showing bare axes
+        self.deviation.deviation_view.placeholder_item.setText(
+            self.tr("No comparison here: comparisons run on the DHM service"))
         return self.deviation
 
     def show_layer(self, path: Any, group_id: str) -> None:
