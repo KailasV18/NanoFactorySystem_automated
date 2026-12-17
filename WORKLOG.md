@@ -4639,3 +4639,14 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `test/backends`, `test/devices`, `test/integration/test_file_locations_check.py` 182 passed / 3 skipped; `test/test_experiment.py` + `test/integration/test_dry_run_default_experiment.py` (golden command logs) 64 passed. No `nfs_*` or `automatic_program` file in the home folder afterwards.
 - **Commits:** `f5984bf` fix(aerotech): delete programs generated from program objects [T258] (its body says "the A3200 also compiled nothing for it": wrong, the A3200 compiles the execution copy, not the generated source; the rest is accurate); bookkeeping in the following `docs(todo)` commit.
 - **Follow-ups:** T259.
+
+### 2026-12-17 14:11 CET — [T259] Delete the unused layered_objects module
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/aerobasic/programs/drawings/layered_objects.py` (deleted): early layer-loop sketch (2024-06-25), imported nowhere, could not run (undefined names in `MultiStageTask.execute`, `self.api` never set, no execution copy, generated programs never deleted, `IndexError` at the end of `ListLayerFactory`). Maintainer decision 2026-12-17: delete.
+  - `future_todo.md`: N058 no longer points to the deleted file.
+  - `NanoFactorySystem-TREE.txt`: line of the deleted file removed.
+  - `TODO.md`: T259 → Done with the corrected class name (the entry of 13:17 said `LayeredObject`; the class is `MultiStageTask`); T260 added. `todo_notes.md` (N058 original location) left as a record.
+- **Tests:** `test/test_aerobasic` 154 passed; every module of `aerobasic/programs/drawings/` imports except `calc_polygons` (fails the same way on `main_HR`, unrelated → T260).
+- **Commits:** `27820ac` refactor(drawings): delete the unused layered_objects module [T259]; bookkeeping in the following `docs(todo)` commit.
+- **Follow-ups:** T260.

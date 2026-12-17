@@ -331,15 +331,15 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 ### Phase B — Backlog (from T19 `todo_notes.md`, lab checks, follow-ups)
 
-- [ ] T259: `LayeredObject` in `aerobasic/programs/drawings/layered_objects.py` cannot run (found during T258) [phase: B]
+- [ ] T260: `calc_polygons.py` cannot be imported (found during T259) [phase: B]
   - Priority: low
   - Size: S
   - Depends on: –
-  - Observed: imported nowhere; `execute()` uses the undefined names `path`, `layer`, `system`, `measure` and
-    `structure_center_absolute_mm`; its own `run_program_as_task` loads a generated `…_automatic_program_….pgm` from the
-    working folder without the execution copy (T152) and never deletes it.
-  - Acceptance: maintainer decides delete or repair; if repaired, it runs programs through
-    `Aerotech3200.run_program_as_task` and has a dry-run test.
+  - Observed: `aerobasic/programs/drawings/calc_polygons.py` fails on import with `NameError: name 'grating_angle' is not
+    defined`: the default argument `hatch_angle=grating_angle` of `workflow_example` refers to another parameter
+    (since `ed5055f`, 2026-02-23). Nothing imports the module.
+  - Acceptance: maintainer decides fix (`hatch_angle=None` → `grating_angle` in the body) or delete; afterwards every
+    module of `aerobasic/programs/drawings/` imports.
 - [ ] T242: Projection of every sliced structure onto z = 0 as its footprint (maintainer request 2026-12-15) [phase: B]
   - Priority: medium
   - Size: M
@@ -745,6 +745,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 ## Done
 
+- [x] T259: `MultiStageTask` in `aerobasic/programs/drawings/layered_objects.py` cannot run (found during T258; the entry first called it `LayeredObject`, a class that does not exist) — 2026-12-17 — maintainer decision: delete; the module (`LayerFactory`, `ListLayerFactory`, `SingleLayerFactory`, `ExecutableObject`, `MultiStageTask`) was imported nowhere; N058 in `future_todo.md` and the tree snapshot updated — commits: `27820ac`.
 - [x] T258: Programs generated from a program object are never deleted (found during T257) — 2026-12-17 — `Aerotech3200.run_program_as_task` writes a program object next to the execution copies (`~/nfs_exec` or `program_dir`), deletes it once the copy exists and lets the task read the copy, which goes with its `.ogm` on removal; golden command logs unchanged; the dead `LayeredObject` runner is T259 — commits: `f5984bf`.
 - [x] T257: Where a run leaves files on the lab PC, and a lab check for left-overs (maintainer request 2026-12-17) — 2026-12-17 — `mains/lab_checks/FILE_LOCATIONS.md` lists every place (experiment folder, files overwritten per run, temporary files, DHM PC); `mains/lab_checks/file_locations_check.py before` / `after` sorts every file written during a run into experiment data / overwritten / left over / elsewhere, fails on left-overs and records the free disk space before and after (data for T256); the lab run is LAB_PC_CHECKS A9.18 — commits: `359d9dc`.
 - [x] T236: Execution copies and compiled `.ogm` files pile up in the home folder of the lab PC (maintainer, lab 2026-12-10) — 2026-12-17 — without a program folder the ASCII execution copies go to `~/nfs_exec` (`SHORT_EXEC_DIR`), and the removal deletes the `.ogm` of the same stem; `mains/clean_exec_files.py` lists old `nfs_*.pgm` / `.ogm` (dry run, strict name pattern, ≥ 1 h old) and deletes them only with `--delete` after a question; the files on the lab PC are left for the maintainer to look at first — commits: `9954ec8`, `cd9b97e`.
