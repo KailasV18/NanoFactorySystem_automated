@@ -15,9 +15,9 @@ from typing import Any
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QKeySequence
-from PySide6.QtWidgets import (QApplication, QFileDialog, QHBoxLayout, QLabel, QListWidget,
-                               QMessageBox, QPushButton, QSplitter, QTabWidget, QVBoxLayout,
-                               QWidget)
+from PySide6.QtWidgets import (QApplication, QFileDialog, QFrame, QHBoxLayout, QLabel,
+                               QListWidget, QMessageBox, QPushButton, QScrollArea, QSplitter,
+                               QTabWidget, QVBoxLayout, QWidget)
 
 from nfqt.app import AppWindow
 from nfqt.forms import ParamForm
@@ -32,6 +32,19 @@ from .panels.structures import StructureEditor, StructureTable
 __all__ = ["APP_NAME", "SystemWindow", "ExperimentWorkspace", "SubstrateWorkspace", "main"]
 
 APP_NAME = "nanofactory-gui"
+
+
+def _scrolled(widget: QWidget) -> QScrollArea:
+    """``widget`` in a frameless, resizable scroll area (T252).
+
+    The workspaces need about 500 px of height; without a scroll area that minimum went to the
+    central widget, and on a small or scaled screen the log dock was squeezed to two lines.
+    """
+    area = QScrollArea()
+    area.setWidgetResizable(True)
+    area.setFrameShape(QFrame.NoFrame)
+    area.setWidget(widget)
+    return area
 
 
 class ExperimentWorkspace(QWidget):
@@ -216,10 +229,14 @@ class SystemWindow(AppWindow):
         from .embedded import ResultsWorkspace
 
         self.results_ws = ResultsWorkspace(self)
+        self.pages: dict[QWidget, QScrollArea] = {}
         for widget, title in ((self.substrate_ws, self.tr("Substrate")),
                               (self.experiment_ws, self.tr("Experiment")),
                               (self.run_ws, self.tr("Run")), (self.results_ws, self.tr("Results"))):
-            self.tabs.addTab(widget, title)
+            self.pages[widget] = _scrolled(widget)
+            self.tabs.addTab(self.pages[widget], title)
+        self._devices_hidden_for_results = False
+        self.tabs.currentChanged.connect(self._on_tab_changed)
         central = QWidget(self)
         layout = QVBoxLayout(central)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -228,6 +245,7 @@ class SystemWindow(AppWindow):
         self.set_central(central)
         self.operator_changed.connect(lambda *_: self.update_header())
         first = self.file_menu.actions()[0]
+        actions = []
         for text, slot, key in ((self.tr("&Open experiment spec…"), self.ask_open, QKeySequence.Open),
                                 (self.tr("&Save experiment spec"), self.save, QKeySequence.Save),
                                 (self.tr("Save experiment spec &as…"), self.ask_save_as, None)):
@@ -236,6 +254,9 @@ class SystemWindow(AppWindow):
                 action.setShortcut(key)
             action.triggered.connect(slot)
             self.file_menu.insertAction(first, action)
+            actions.append(action)
+        self.save_action, self.save_as_action = actions[1], actions[2]
+        self.file_menu.setToolTipsVisible(True)
         self.recent_requested.connect(self.open_spec)
         self.update_header()
 
@@ -324,8 +345,40 @@ class SystemWindow(AppWindow):
         self.backend, self.run_state = backend, state
         self.update_header()
 
+    def show_workspace(self, workspace: QWidget) -> None:
+        """Make ``workspace`` (e.g. ``self.experiment_ws``) the current tab."""
+        self.tabs.setCurrentWidget(self.pages[workspace])
+
+    def current_workspace(self) -> QWidget:
+        """The workspace of the current tab."""
+        return self.tabs.currentWidget().widget()
+
+    def _on_tab_changed(self, _index: int) -> None:
+        """Results gets the width of the Devices dock; it comes back on the other tabs (T253)."""
+        dock = self.docks.get("devices")
+        if dock is None:
+            return
+        if self.current_workspace() is self.results_ws:
+            if dock.isVisible() and not dock.isFloating():
+                dock.hide()
+                self._devices_hidden_for_results = True
+        elif self._devices_hidden_for_results:
+            dock.show()
+            self._devices_hidden_for_results = False
+
+    def _update_save_actions(self) -> None:
+        """The save actions need a loaded experiment spec (T251)."""
+        loaded = self.experiment_ws.model is not None
+        tip = "" if loaded else self.tr("No experiment spec loaded: open one first (File ▸ Open experiment spec…).")
+        for action in (self.save_action, self.save_as_action):
+            action.setEnabled(loaded)
+            action.setToolTip(tip or action.text().replace("&", ""))
+            action.setStatusTip(tip)
+
     def update_header(self) -> None:
         """Substrate · experiment · operator · objective · backend · run state."""
+        if hasattr(self, "save_action"):
+            self._update_save_actions()
         model = self.experiment_ws.model
         spec = model.spec if model else None
         substrate = getattr(self.substrate_ws.substrate, "label", "–")
@@ -341,7 +394,7 @@ class SystemWindow(AppWindow):
         """Load an experiment spec into the Experiment workspace."""
         model = SpecModel.load(path)
         self.experiment_ws.set_model(model)
-        self.tabs.setCurrentWidget(self.experiment_ws)
+        self.show_workspace(self.experiment_ws)
         self.add_recent(path)
         return model
 

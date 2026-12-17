@@ -164,11 +164,16 @@ def run(folder, *, mode: str = MODE, structures=STRUCTURES, strategy=STRATEGY, s
     # the DHM is switched on even if the experiment was printed without it (T246)
     results = []
     with open_for_measurement(folder, backend=backend) as experiment:
-        for name in names:
+        for number, name in enumerate(names, start=1):
             plan = plans[name]
+            # T255: which structure, and after every position how far the series is
+            print(f"structure {number} / {len(names)}: {name}, {len(plan.positions_now_um)} positions × "
+                  f"{plan.n_frames} frames")
             try:
                 result = take_dhm_measurements(experiment, name, mode, seed=plan.seed, note=note,
-                                               opl_motor_um=opl_motor_um, opl_scan=opl_scan, **options)
+                                               opl_motor_um=opl_motor_um, opl_scan=opl_scan,
+                                               progress=lambda info: print(f"  {info.text()}", flush=True),
+                                               **options)
             except BaseException:
                 # T249: the captures taken so far stay in experiment.h5, marked "aborted"
                 print(f"{name}: run stopped; the captures taken so far are kept and marked 'aborted' "

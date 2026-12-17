@@ -351,7 +351,14 @@ def test_take_measurements_refuses_without_dhm_or_with_a_group_recipe(tmp_path):
 
 # ------------------------------------------------------------------ dry run
 @pytest.mark.slow
-def test_dry_run_after_print_and_after_development(test_config, dummy_backend, no_sleep, tmp_path):
+def test_capture_progress_text():
+    from nanofactorysystem.experiment import CaptureProgress
+
+    info = CaptureProgress("S1_a", "after", 3, 12, 20, 31.4, 94.2)
+    assert info.text() == "position 3 / 12 of S1_a: 20 frames, 31 s, about 94 s left"
+
+
+def test_dry_run_after_print_and_after_development(test_config, dummy_backend, no_sleep, tmp_path, caplog):
     import matplotlib
     matplotlib.use("Agg")
     from nanofactorysystem.aerobasic.programs.drawings.lines import Rectangle3D
@@ -368,7 +375,15 @@ def test_dry_run_after_print_and_after_development(test_config, dummy_backend, n
                                                             [1200, 27190]],
                             path=tmp_path / "out", backend=dummy_backend, plane=dummy_backend.world.sample.plane(),
                             show_plot=False)
-    printed = take_dhm_measurements(folder, "rect", "after_print", backend=dummy_backend, seed=11, n_frames=2)
+    seen = []
+    with caplog.at_level("INFO"):
+        printed = take_dhm_measurements(folder, "rect", "after_print", backend=dummy_backend, seed=11, n_frames=2,
+                                        progress=seen.append)
+    # T255: one progress report and one log line per position
+    n = len(printed.plan.positions_now_um)
+    assert [p.done for p in seen] == list(range(1, n + 1)) and {p.total for p in seen} == {n}
+    assert {p.frames for p in seen} == {2} and seen[-1].remaining_s == 0
+    assert sum(f"/ {n} of rect: 2 frames" in r.getMessage() for r in caplog.records) == n
     shift = SampleRegistration.from_shift(30.0, -20.0)
     developed = take_dhm_measurements(folder, "rect", "after_development", backend=dummy_backend, seed=11,
                                       n_frames=2, registration=shift)

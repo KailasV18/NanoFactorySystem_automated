@@ -293,6 +293,39 @@ def test_runner_reports_every_part_to_the_print_journal(tmp_path, transport, api
         ("start", "program_rect.000.part002.pgm", None), ("ok", "program_rect.000.part002.pgm", 6)]
 
 
+def test_runner_reports_the_progress_of_every_part(tmp_path, world, low_memory_use, caplog):
+    # T235 / T254: start, progress while running and the end of every part with k / n and the line
+    transport = FakeA3200Transport(world, running_polls=3)
+    api = AerotechAsciiInterface(transport_factory=lambda: transport)
+    api.connect()
+    items = layer_parts(tmp_path, n_layers=2, n_parts=2)
+    seen = []
+    with caplog.at_level("INFO"):
+        runner(transport, api, tmp_path, on_progress=seen.append, progress_interval_s=0.0,
+               progress_log_s=0.0).run(items)
+    for layer in (0, 1):
+        for k in (1, 2):
+            mine = [p for p in seen if p.key == layer and p.k == k]
+            assert mine[0].state == "running" and mine[0].line == 0 and mine[0].n == 2
+            assert mine[-1].state == "done" and mine[-1].line == mine[-1].lines == 6
+            assert len(mine) >= 3  # at least one report while the part runs
+            assert mine[-1].part == f"program_rect.{layer:03d}.part{k:03d}.pgm"
+    assert seen[-1].text().startswith("layer 1 part 2 / 2 program_rect.001.part002.pgm: line 6 / 6 (100 %)")
+    assert any("layer 0 part 1 / 2" in r.getMessage() and "line" in r.getMessage() for r in caplog.records)
+
+
+def test_progress_reports_a_failed_part_and_a_broken_display_never_stops_the_print(tmp_path, transport, api,
+                                                                                 low_memory_use, caplog):
+    items = layer_parts(tmp_path, n_layers=1, n_parts=2)
+    seen = []
+    runner(transport, api, tmp_path, on_progress=lambda p: (_ for _ in ()).throw(RuntimeError("display"))).run(items)
+    assert "Progress display of" in caplog.text
+    transport.program_error_next(error_code=42, running_polls=1)
+    with pytest.raises(ProgramRunError):
+        runner(transport, api, tmp_path, on_progress=seen.append).run(items)
+    assert seen[-1].state == "failed" and (seen[-1].k, seen[-1].n) == (1, 2)
+
+
 def test_ctrl_c_stops_the_running_part_and_reports_it_without_a_line(tmp_path, transport, api, world,
                                                                       low_memory_use, monkeypatch):
     items = layer_parts(tmp_path, n_layers=1, n_parts=2)

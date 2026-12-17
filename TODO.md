@@ -583,7 +583,7 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
   - Size: S
   - Depends on: nfqt Q7 merged (for (a) and (c))
   - Done when: (a) the empty Results plots show a short placeholder ("No run loaded") instead of black axes;
-    (b) the Log dock starts small (or tabbed with another dock) so the workspace gets the height; (c) the layout map
+    (b) replaced by T252 (maintainer 2026-12-17: the log must stay readable; the workspaces scroll instead); (c) the layout map
     (`gui/panels/layout_map.py`) calls `nfqt.plots.plain_axes`, so µm values are never shown with an SI scale factor;
     (d) T229 (b) and (c) remain there. Each with a test. Not part of it: the "STOP NOW" bar stays red at all times
     (safety convention: the stop control is always recognisable).
@@ -601,17 +601,6 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
     remaining parts of the layer that already exist, also when `plan_from_stop` refuses the body ("switches the laser
     gate itself"); test with a NORMAL stage rectangle split into parts; nothing is exposed twice.
 
-- [ ] T235: Layer progress display is missing when printing with the library loader (maintainer, lab 2026-12-10) [phase: 10]
-  - Priority: medium
-  - Size: S
-  - Observed: started from VS Code, the overview of how far the current layer is printed and how much is left is gone.
-  - Likely cause (found while noting it): the progress bar (`tqdm`, "Task 1 running... n / N lines") exists only in
-    `Task.wait_to_finish` (`devices/aerotech/task.py:234`), i.e. the ASCII loader. The library loader is the default
-    since 2026-11-30; `ProgramRunner` (`devices/aerotech/loader.py`) polls the program line without showing it. VS Code is
-    probably not the cause; check with `program_loader="ascii"` in the same terminal.
-  - Done when: the library loader shows per part the current line, the total, the part k / n and the layer (console
-    and log at a sensible interval, not one log line per poll), in the VS Code terminal as well as in a plain
-    PowerShell; a test checks the progress callback on the dummy loader.
 - [ ] T236: Execution copies and compiled `.ogm` files pile up in the home folder of the lab PC (maintainer, lab 2026-12-10) [phase: 10]
   - Priority: medium
   - Size: S
@@ -625,6 +614,10 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
     folder; the removal also deletes the `.ogm` of the same stem; a cleanup helper (dry run first, lists what it would
     delete) removes the old `nfs_*.pgm` / `.ogm` files from the home folder; tests on the fake controller. The existing
     files on the lab PC are deleted only after the maintainer has looked at the list.
+  - Seen again (maintainer review 2026-12-17): the `.ogm` files lie next to `nanofactory.json` (= the home folder,
+    `config.py:140`), several hundred to a thousand per print depending on the layer count. Also: the docstring of
+    `RealBackend.program_dir` says "current working directory", the code uses `Path.home()`; correct it with the fix.
+
 
 ## In Progress
 <!-- Claude Code moves a todo here when starting work. -->
@@ -739,9 +732,32 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
       with the reason (one setup per structure).
   - Blocked by: T101 (the reset commands of `DefaultSetup` / `SetupIFOV` come from the lab run of the `states` step in session 3b, 2026-11-26).
 
+- [ ] T256: Investigate the "no disk space" warning during the DOE v4 print (maintainer review 2026-12-17) [phase: B]
+  - Priority: medium
+  - Size: S
+  - Depends on: –
+  - Observed: a warning about missing disk space appeared during the print of DOE v4; unclear why.
+  - Candidates (from the code, not verified): (1) camera recording `disk_space` end reason, free space below
+    `min_free_mb` = 1024 MB on the disk of the experiment (`camera/recording.py:280`); (2) the compile memory
+    warning "Not enough memory to compile … it is compiled afterwards" (RAM, not disk; `devices/aerotech/loader.py:515`);
+    (3) DHMConnect storage levels of the store / raw archive on the DHM-PC (`dhmconnect/storage/maintenance.py`,
+    `raw_archive.py`); (4) Windows itself, e.g. the home folder filling with `.ogm` files (T236).
+  - Done when: a note `docs/notes/disk_space_warning_doe_v4.md` names the source of the warning, the free space at
+    that time and whether it was justified; follow-up todos for the fix (threshold, message text naming disk and
+    folder, or T236).
+  - Blocked by: data from the lab PC: the exact message text (screenshot or copied), which window / PC showed it,
+    the time, the experiment folder of DOE v4 (its log and `print_journal.jsonl`), and the free space of `C:` and
+    of the data disk now.
+
 
 
 ## Done
+- [x] T255: Progress of the DHM captures of `take_dhm_measurements` (maintainer review 2026-12-17) — 2026-12-17 — `Experiment.measure(progress=…)` reports a `CaptureProgress` after every position and logs "position i / n of <structure>: <frames> frames, <elapsed> s, about <rest> s left" for multi-position series; `take_dhm_measurements` passes it through, `mains/dhm_measurements.py` prints structure s / S and every position — commits: `909e3aa`.
+- [x] T254: Overview of the running layer and part in the Run workspace and console (maintainer review 2026-12-17) — 2026-12-17 — `layer_started` carries layer j / N, new event `part_progress` (part k / m, file, line / total, state) from both loaders; the Run workspace shows structure i / n · layer j / N · part k / m with its line and lists the parts of the current layer with their state; progress stays out of the event list — commits: `20a4237`.
+- [x] T253: Results → Evaluation: the three image views are squeezed and cut off (colleague's GUI review 2026-12-17) — 2026-12-17 — the Devices dock is hidden while the Results tab is shown and comes back afterwards; with MIRA MI-107 every view keeps ≥ 360 px; the empty deviation view says that comparisons run on the DHM service — commits: `f634edb` (MIRA `3ca7ac8`).
+- [x] T252: Make the Log dock of the system GUI readable (colleague's GUI review 2026-12-17; replaces T230 (b)) — 2026-12-17 — cause: the workspaces' minimum height (565 px) squeezed the log on small or scaled screens; each workspace now scrolls, and nfqt Q8 gives the log ≥ 5 lines, 8 on a first start, a level filter and "Copy all" — commits: `f634edb` (nfqt `42ccb3b`).
+- [x] T251: "Save experiment spec (as)…" does nothing without a loaded spec (colleague's GUI review 2026-12-17) — 2026-12-17 — both actions are disabled while no spec is loaded; the tool tip says why — commits: `f634edb`.
+- [x] T235: Layer progress display is missing when printing with the library loader (maintainer, lab 2026-12-10) — 2026-12-17 — `ProgramRunner(on_progress=…)` reports a `PartProgress` (layer, part k / n, line / total, elapsed) at the start, every 2 s and at the end of a part, and logs it every 15 s (plain log lines, so the VS Code terminal and PowerShell show the same); dummy-loader tests — commits: `d4136f8`.
 - [x] T250: `--mark-aborted` for DHM captures taken before T249 (maintainer request 2026-12-15, DOE_circle_V4) — 2026-12-15 — `untracked_dhm_captures`, `mark_untracked_dhm_captures` (series status `aborted` in the file, one log line per structure with mode and capture ids, so a complete rerun supersedes them; marked once only); option `--mark-aborted` in `mains/dhm_measurements.py` — commits: see WORKLOG.
 - [x] T249: Mark incomplete DHM measurement series (maintainer request 2026-12-15) — 2026-12-15 — `run_id` and `series_status` (`running` / `complete` / `aborted` / `superseded`) in every capture of `take_dhm_measurements` (`ExperimentStore.set_series_status`); start and end line per run in `dhm_measurements.jsonl`, also after Ctrl+C or an error; a complete run marks earlier unfinished runs of the structure in the same mode superseded, captures are kept; `read_dhm_measurement_log(final_only=True)` — commits: see WORKLOG.
 - [x] T248: Capture strategy `ring_grid` (maintainer request 2026-12-15: 50 µm spacing, 15 frames, ring kept) — 2026-12-15 — `measurement.plan.plan_grid` (anchor ring first, fixed raster with pitch ≤ `step_um`, no coverage lattices; 2050 µm → 1764 instead of ≈ 4800 positions), strategy `ring_grid` with `strategy_options`, default of `mains/dhm_measurements.py` (`STEP_UM = 50`, `N_FRAMES = 15`); `coverage()` via a 2-D difference array (same result, planning of mm structures no longer takes minutes) — commits: see WORKLOG.

@@ -295,6 +295,51 @@ class PartRecord:
     used_gb: Optional[float] = None
 
 
+@dataclass(frozen=True)
+class PartProgress:
+    """ Progress of the program part that runs now (T235, T254).
+
+    Attributes
+    ----------
+    key : hashable
+        The item (layer id) the part belongs to.
+    part : str
+        File name of the part.
+    k, n : int
+        Its number in the item (1-based) and the number of parts of the item.
+    line, lines : int or None
+        Program line the task reported last, and the last statement line of the part.
+    elapsed_s : float
+        Running time of the part.
+    state : {"running", "done", "failed"}
+    """
+
+    key: Hashable
+    part: str
+    k: int
+    n: int
+    line: Optional[int]
+    lines: Optional[int]
+    elapsed_s: float
+    state: str = "running"
+
+    @property
+    def fraction(self) -> Optional[float]:
+        """ ``line / lines`` in 0..1, or None if unknown. """
+        if self.line is None or not self.lines:
+            return None
+        return max(0.0, min(1.0, self.line / self.lines))
+
+    def text(self) -> str:
+        """ ``layer <key> part k / n <file>: line l / L (p %), <elapsed> s`` (``state`` if not running). """
+        where = f"layer {self.key} part {self.k} / {self.n} {self.part}"
+        line = "?" if self.line is None else str(self.line)
+        total = "?" if self.lines is None else str(self.lines)
+        percent = "" if self.fraction is None else f" ({100 * self.fraction:.0f} %)"
+        state = "" if self.state == "running" else f" [{self.state}]"
+        return f"{where}: line {line} / {total}{percent}, {self.elapsed_s:.0f} s{state}"
+
+
 class ProgramRunError(AerotechError):
     """A part failed in :class:`ProgramRunner`.
 
@@ -341,6 +386,12 @@ class ProgramRunner:
         ``on_part(event, key, part, line)`` for the print journal (T182): ``"start"`` right before a part
         is started, ``"ok"`` / ``"failed"`` / ``"interrupted"`` when it has ended, with the program line
         its task reported last (0 if it never started, None if not known). Its exceptions are logged.
+    on_progress : callable, optional
+        ``on_progress(PartProgress)`` when a part starts, at most every ``progress_interval_s`` while it
+        runs, and when it has ended (state ``done`` / ``failed``); T235, T254. Its exceptions are logged.
+    progress_interval_s, progress_log_s : float
+        Least time between two ``on_progress`` calls while a part runs, and between two progress lines
+        in the log (the console shows the log; one line per poll would flood it).
     """
 
     loader: ProgramLoader
@@ -352,6 +403,9 @@ class ProgramRunner:
     stall_timeout_s: float = 600.0
     logger: Optional[logging.Logger] = None
     on_part: Optional[Callable[[str, Hashable, Path, Optional[int]], None]] = None
+    on_progress: Optional[Callable[[PartProgress], None]] = None
+    progress_interval_s: float = 2.0
+    progress_log_s: float = 15.0
     records: list[PartRecord] = field(default_factory=list)
 
     def __post_init__(self):
@@ -381,6 +435,14 @@ class ProgramRunner:
             self.on_part(event, key, part, line)
         except Exception as error:  # noqa: BLE001 - the journal must not stop a print
             self.log.error(f"Print journal: {event} of {Path(part).name} not recorded: {error}")
+
+    def _progress(self, info: PartProgress) -> None:
+        if self.on_progress is None:
+            return
+        try:
+            self.on_progress(info)
+        except Exception as error:  # noqa: BLE001 - a display must not stop a print
+            self.log.error(f"Progress display of {info.part} failed: {error}")
 
     def _line(self, task_id: int) -> Optional[int]:
         try:
@@ -460,6 +522,9 @@ class ProgramRunner:
             self.log.error(message)
             if part is not None:
                 self._report("failed", key, part, line)
+                k, n = part_numbers.get(Path(part), (0, 0))
+                self._progress(PartProgress(key, Path(part).name, k, n, line, last_statement_line(Path(part)),
+                                            round(time.time() - part_started[0], 1), "failed"))
             return ProgramRunError(message, key, part=part, line=line)
 
         lines = count_lines(queue[0][1])
@@ -469,6 +534,8 @@ class ProgramRunner:
             error.key, error.part, error.line = queue[0][0], queue[0][1], 0
             raise error
         running: list = []  # (key, part) of the part started last and not ended yet (T182)
+        part_numbers = {part: (k, n) for _key, part, _done, k, n in queue}
+        part_started = [time.time()]
         try:
             # A program loaded on the task before (the z-line program of the plane fit stays on task 1, T135)
             # makes A3200ProgramAssociate fail; the stop frees the task, as between two parts (T222)
@@ -501,6 +568,9 @@ class ProgramRunner:
                 except AerotechError as error:
                     raise fail(f"Could not start {part.name} on task {task_id}: {error}", key, part) from error
                 started = time.time()
+                part_started[0] = started
+                expected = last_statement_line(part)
+                self._progress(PartProgress(key, part.name, part_k, part_n, 0, expected, 0.0))
                 record.gap_s = round(started - last_end, 2) if last_end is not None else None
                 record.used_gb = used_memory_gb()
 
@@ -517,12 +587,22 @@ class ProgramRunner:
 
                 # Wait for the end; a part without progress for stall_timeout_s fails
                 last_line, last_change = None, time.time()
+                last_shown, last_logged = time.time(), time.time()
                 state = self.loader.state(task_id)
                 while state in (TaskState.program_running, TaskState.program_ready):
                     time.sleep(self.poll_s)
                     check_stop()  # T97: stop_now() ends the run like Ctrl+C (discard_all stops the task)
                     state = self.loader.state(task_id)
                     line = self._line(task_id)
+                    now = time.time()
+                    if now - last_shown >= self.progress_interval_s or now - last_logged >= self.progress_log_s:
+                        info = PartProgress(key, part.name, part_k, part_n, line, expected, round(now - started, 1))
+                        if now - last_shown >= self.progress_interval_s:
+                            self._progress(info)
+                            last_shown = now
+                        if now - last_logged >= self.progress_log_s:
+                            self.log.info(info.text())  # T235: console and log, not one line per poll
+                            last_logged = now
                     if line != last_line:
                         last_line, last_change = line, time.time()
                     elif time.time() - last_change > self.stall_timeout_s:
@@ -531,7 +611,6 @@ class ProgramRunner:
                 last_end = time.time()
                 record.run_s = round(last_end - started, 2)
                 record.last_line = self._line(task_id)
-                expected = last_statement_line(part)
                 if state != TaskState.program_complete:
                     # The decoded error code names the cause (e.g. an axis that is not enabled); read it before the stop
                     detail = f": {Task(self.api, task_id).error_info()}" if state == TaskState.error else ""
@@ -544,6 +623,8 @@ class ProgramRunner:
                                key, part, record.last_line)
                 running.clear()
                 self._report("ok", key, part, record.last_line)
+                self._progress(PartProgress(key, part.name, part_k, part_n, record.last_line, expected,
+                                            record.run_s, "done"))
                 self.loader.stop(task_id)
                 if not release(exec_path.name):
                     self.log.warning(f"Removing {exec_path.name} did not lower the added-program count")

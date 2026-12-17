@@ -36,6 +36,32 @@ def _panel(qtbot, answers=None):
     return panel, asked
 
 
+def test_layer_and_part_overview_from_events(qtbot):
+    """T254: structure i / n, layer j / N, part k / m with its line, and the parts of the layer."""
+    from nanofactorysystem.run_control import RunEvent
+
+    panel, _ = _panel(qtbot)
+    panel._on_event(RunEvent("structure_started", structure="a", done=0, total=2))
+    panel._on_event(RunEvent("layer_started", structure="a", layer_id=7, done=3, total=10))
+    for state, line in (("running", 0), ("running", 500), ("done", 1000)):
+        panel._on_event(RunEvent("part_progress", structure="a", layer_id=7, done=1, total=3,
+                                 data={"part": "p1.pgm", "line": line, "lines": 1000, "state": state}))
+    panel._on_event(RunEvent("part_progress", structure="a", layer_id=7, done=2, total=3,
+                             data={"part": "p2.pgm", "line": 250, "lines": 1000, "state": "running"}))
+    assert panel.status_label.text() == "Structure 1/2 a · layer 7 (3/10) · part 2/3, line 250 / 1000 (25 %)"
+    rows = [panel.parts_list.item(i).text() for i in range(panel.parts_list.count())]
+    assert rows == ["part 1/3 p1.pgm: done, line 1000 / 1000 (100 %)",
+                    "part 2/3 p2.pgm: running, line 250 / 1000 (25 %)", "part 3/3: waiting"]
+    events = [panel.events_list.item(i).text() for i in range(panel.events_list.count())]
+    assert not any("part_progress" in t for t in events)  # progress never floods the event list
+    panel._on_event(RunEvent("part_progress", structure="a", layer_id=7, done=2, total=3,
+                             data={"part": "p2.pgm", "line": 300, "lines": 1000, "state": "failed"}))
+    assert "failed" in panel.parts_list.item(1).text()
+    assert "part_progress" in panel.events_list.item(panel.events_list.count() - 1).text()
+    panel._on_event(RunEvent("layer_started", structure="a", layer_id=8, done=4, total=10))
+    assert panel.parts_list.count() == 0 and panel.status_label.text() == "Structure 1/2 a · layer 8 (4/10)"
+
+
 @pytest.mark.slow
 def test_dummy_run_shows_progress_and_answers_questions(qtbot):
     panel, asked = _panel(qtbot)
@@ -50,6 +76,8 @@ def test_dummy_run_shows_progress_and_answers_questions(qtbot):
     assert panel.progress.value() == 2 and "finished" in panel.status_label.text()
     items = [panel.events_list.item(i).text() for i in range(panel.events_list.count())]
     assert any("structure_started a" in t for t in items) and any("run_finished" in t for t in items)
+    # T254: the parts of the last layer arrived from the runner and are done
+    assert panel.parts_list.count() >= 1 and "done" in panel.parts_list.item(0).text()
     assert states[0] == ("DUMMY", "running") and states[-1][1] == "finished"
     assert panel.start_button.isEnabled()
 
