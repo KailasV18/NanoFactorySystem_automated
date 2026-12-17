@@ -4560,3 +4560,11 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `test/analysis/test_dhm_measurements.py` + `test/integration/test_dhm_measurement_script.py` without slow: 23 passed. Note on T249: its slow tests (47, dry runs, service flow, golden logs) passed after the push.
 - **Commits:** `1f14194` feat(analysis): mark DHM captures taken before T249 as aborted [T250]
 - **Follow-ups:** none
+
+### 2026-12-17 09:57 CET — [T251–T256, T236] Todos from the GUI and print reviews of 2026-12-17
+- **Status:** done
+- **Changes:**
+  - `TODO.md`: new T251 (save actions without a spec), T252 (readable Log dock; replaces T230 (b), needs nfqt Q8), T253 (Results → Evaluation views squeezed; needs MIRA MI-107), T254 (running layer / part overview; after T235), T255 (progress of the DHM captures), T256 (blocked: "no disk space" warning of the DOE v4 print, waits for the message text and logs from the lab PC); T236 gained the observation of 2026-12-17 (hundreds to a thousand `.ogm` per print next to `nanofactory.json`) and the wrong `RealBackend.program_dir` docstring.
+- **Tests:** none (todo bookkeeping only); an offscreen render of `SystemWindow` (nfs venv, 1920 × 1080) gave the view widths and the Log dock height quoted in T252 / T253.
+- **Commits:** see `git log` of branch `docs/review-2026-12-17-todos`
+- **Follow-ups:** nfqt Q8, MIRA MI-107; T256 waits for data from the lab PC.

@@ -625,6 +625,65 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
     folder; the removal also deletes the `.ogm` of the same stem; a cleanup helper (dry run first, lists what it would
     delete) removes the old `nfs_*.pgm` / `.ogm` files from the home folder; tests on the fake controller. The existing
     files on the lab PC are deleted only after the maintainer has looked at the list.
+  - Seen again (maintainer review 2026-12-17): the `.ogm` files lie next to `nanofactory.json` (= the home folder,
+    `config.py:140`), several hundred to a thousand per print depending on the layer count. Also: the docstring of
+    `RealBackend.program_dir` says "current working directory", the code uses `Path.home()`; correct it with the fix.
+
+- [ ] T251: "Save experiment spec (as)…" does nothing without a loaded spec (colleague's GUI review 2026-12-17) [phase: 10]
+  - Priority: low
+  - Size: S
+  - Depends on: –
+  - Observed: File → "Save experiment spec as…" gives no reaction when no spec is open; `SystemWindow.ask_save_as`
+    and `save` return silently (`gui/app.py:354-368`).
+  - Done when: both save actions are disabled (greyed out) while `experiment_ws.model` is None and enabled after
+    "Open experiment spec…" / a recent file; the tool tip of a disabled action says "No experiment spec loaded";
+    an offscreen test checks both states.
+- [ ] T252: Make the Log dock of the system GUI readable (colleague's GUI review 2026-12-17) [phase: 10]
+  - Priority: medium
+  - Size: S
+  - Depends on: nfqt Q8
+  - Observed: only 2 lines are visible, 6 with the window maximised; an offscreen render at 1920 × 1080 gave a
+    dock height of 86 px (about 4 lines). The `LogDock` has no minimum height and no start size
+    (`nfqt/docks.py:59`).
+  - Conflicts with T230 (b) ("Log dock starts small"). Proposal: T230 (b) is replaced by this todo; the dock
+    starts at about 8 lines, can be enlarged and floated, and the size is kept in the session.
+  - Done when: with nfqt Q8 the system GUI shows at least 8 log lines on a 1920 × 1080 screen on the first start,
+    a level filter (Info / Warning / Error) is available, the dock size survives a restart; offscreen test of the
+    start height.
+- [ ] T253: Results → Evaluation: the three image views are squeezed and cut off (colleague's GUI review 2026-12-17) [phase: 10]
+  - Priority: medium
+  - Size: S
+  - Depends on: MIRA MI-107
+  - Observed: "the Deviation view is not centred, parts of the graph are missing". An offscreen render at
+    1920 × 1080 shows target, measured and deviation at about 160 px width each: the settings column of the
+    `DeviationViewer` and the Devices dock on the right take most of the width, so the plot titles and colour bars
+    are cut at the right edge; the deviation view is the right-most one. In this GUI the deviation view stays empty
+    anyway ("Compare" disabled, `gui/embedded.py:130`).
+  - Done when: after MI-107 the Results workspace gives the views enough width (e.g. the Devices dock is hidden or
+    tabbed while the Results tab is active); at 1920 × 1080 every view shows its full title and colour bar
+    (offscreen test on the view widths); the empty deviation view says why it is empty ("comparisons run on the
+    DHM service") instead of showing empty axes.
+- [ ] T254: Overview of the running layer and part in the Run workspace and console (maintainer review 2026-12-17) [phase: 10]
+  - Priority: medium
+  - Size: M
+  - Depends on: T235 (progress callback of the library loader)
+  - Observed: during a print there is no overview of the part of the program that runs now, i.e. the layers and
+    the parts (sub-programs) of a layer. The Run workspace shows only "Structure <name> · layer <id>"
+    (`gui/panels/run.py:205`), without totals; parts do not appear as `RunEvent`s.
+  - Done when: console log and Run workspace show structure i / n, layer j / N of the structure, part k / m of the
+    layer with the part's file name, and (from T235) line / total of the running part; the Run workspace lists the
+    parts of the current layer with their state (waiting / compiling / running / done / failed); `RunEvent`s for
+    part start and end; test with the dummy backend on a layer split into parts.
+- [ ] T255: Progress of the DHM captures of `take_dhm_measurements` (`after_print` and other modes) (maintainer review 2026-12-17) [phase: B]
+  - Priority: medium
+  - Size: S
+  - Depends on: –
+  - Observed: during the `after_print` captures there is no overview of how many holograms / positions are done.
+    `take_dhm_measurements` logs the plan once (`analysis/dhm_measurements.py:653`); `Experiment.measure` loops over
+    the offsets (`experiment.py:3591`) without a progress line.
+  - Done when: per position one log line "position i / n of <structure>: <frames> frames, <elapsed> s, about <rest> s
+    left" (console of `mains/dhm_measurements.py` and the experiment log), plus "structure s / S" when several
+    structures are measured; a progress callback that the GUI can use later; test with the dummy DHM.
 
 ## In Progress
 <!-- Claude Code moves a todo here when starting work. -->
@@ -738,6 +797,23 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
       give identical programs (golden program files unchanged); the golden command logs are re-recorded
       with the reason (one setup per structure).
   - Blocked by: T101 (the reset commands of `DefaultSetup` / `SetupIFOV` come from the lab run of the `states` step in session 3b, 2026-11-26).
+
+- [ ] T256: Investigate the "no disk space" warning during the DOE v4 print (maintainer review 2026-12-17) [phase: B]
+  - Priority: medium
+  - Size: S
+  - Depends on: –
+  - Observed: a warning about missing disk space appeared during the print of DOE v4; unclear why.
+  - Candidates (from the code, not verified): (1) camera recording `disk_space` end reason, free space below
+    `min_free_mb` = 1024 MB on the disk of the experiment (`camera/recording.py:280`); (2) the compile memory
+    warning "Not enough memory to compile … it is compiled afterwards" (RAM, not disk; `devices/aerotech/loader.py:515`);
+    (3) DHMConnect storage levels of the store / raw archive on the DHM-PC (`dhmconnect/storage/maintenance.py`,
+    `raw_archive.py`); (4) Windows itself, e.g. the home folder filling with `.ogm` files (T236).
+  - Done when: a note `docs/notes/disk_space_warning_doe_v4.md` names the source of the warning, the free space at
+    that time and whether it was justified; follow-up todos for the fix (threshold, message text naming disk and
+    folder, or T236).
+  - Blocked by: data from the lab PC: the exact message text (screenshot or copied), which window / PC showed it,
+    the time, the experiment folder of DOE v4 (its log and `print_journal.jsonl`), and the free space of `C:` and
+    of the data disk now.
 
 
 
