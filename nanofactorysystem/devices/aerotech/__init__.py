@@ -229,7 +229,8 @@ class AerotechController:
         Parameters
         ----------
         program : path or AeroBasicProgram
-            Program file, or a program that is written to a temporary file.
+            Program file, or a program object. A program object is written next to the execution
+            copies, deleted once copied, and the task reads its lines from the copy (T258).
         task_id : int, optional
             Controller task (default 2).
         program_ready_timeout : float
@@ -254,20 +255,27 @@ class AerotechController:
             error code) or is not ready/running in time. The task is stopped
             and the program removed before the error is raised.
         """
-        # Either use path as program or convert AeroBasicProgram to temporary file
-        if isinstance(program, AeroBasicProgram):
+        # A program object is written to a file next to the execution copies; the copy replaces it (T258)
+        generated = isinstance(program, AeroBasicProgram)
+        if generated:
             now = datetime.datetime.now()
             hash_str = hashlib.sha256(str(random.random()).encode()).hexdigest()
-            path = Path(f"{now :%Y%m%d_%H%M%S}_automatic_program_{hash_str[:5]}.pgm")
-            if self.program_dir is not None:
-                path = self.program_dir / path
+            exec_dir = self.program_dir if self.program_dir is not None else \
+                Path(getattr(self, "short_exec_dir", SHORT_EXEC_DIR))
+            path = Path(exec_dir) / f"{now :%Y%m%d_%H%M%S}_automatic_program_{hash_str[:5]}.pgm"
             path.parent.mkdir(exist_ok=True, parents=True)
             program.write(path)
         else:
             path = Path(program)
 
         # Copy the program to a fresh name: a refused load blocks only that name (T152)
-        exec_path = self._exec_copy(path)
+        try:
+            exec_path = self._exec_copy(path)
+        finally:
+            if generated:
+                path.unlink(missing_ok=True)
+        if generated:
+            path = exec_path  # same content; deleted with its .ogm when the task removes the program
 
         # Load program; the program is removed under the name it was loaded with (T127)
         if task_id is None:
