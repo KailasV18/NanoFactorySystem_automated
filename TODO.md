@@ -331,6 +331,56 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 
 ### Phase B — Backlog (from T19 `todo_notes.md`, lab checks, follow-ups)
 
+- [ ] T261: `Aerotech3200.home()` can leave Y away from 0 (found during T69, lab review 2026-12-18) [phase: B]
+  - Priority: medium
+  - Size: S
+  - Depends on: lab PC for the confirmation
+  - Observed (maintainer, hardware test `test/test_femtika/test_device_no_laser.py::test_homing`): the homing moved
+    correctly, but Y was not 0 afterwards and the test failed.
+  - Likely cause (code): `home()` sends `HOME Y Z A B`, `LINEAR Y80`, `HOME X`, `LINEAR Y0` without setting
+    `ABSOLUTE` first and without waiting for the move to end. In `INCREMENTAL` mode `LINEAR Y0` moves nothing (Y
+    stays at +80); without a wait the position is read while Y still moves. Not confirmed on the controller.
+  - Done when: on the lab PC the programming mode before `home()` and the Y position some seconds after it are
+    recorded; `home()` sets `ABSOLUTE` (and restores the previous mode) and waits for X and Y to be in position;
+    the dummy command-log test `test_homing_commands` and the golden command logs are updated with the reason;
+    `test_homing` passes on the lab PC.
+- [ ] T262: The stitched camera overview is too poor to recognise the structures (found during T69, lab review 2026-12-18) [phase: B]
+  - Priority: medium
+  - Size: M
+  - Depends on: camera calibration on the lab PC (`docs/guides/LAB_TESTS.md` L6 step 2, T189)
+  - Observed (maintainer): `overview_before.png` / `overview_after.png` of the new-features check do not show the
+    structures clearly; the stitching is not good enough.
+  - Candidates (from the code, not verified): `cameraPitch` of the objective in `~/nanofactory.json` differs from the
+    real scale or rotation (tiles do not line up); the overview is taken at the Z where the plane fit ended, not at
+    the structure focus; the exposure is not optimised per tile; `overview_pixel_um` (default 1.0) /
+    `overview_downscale` reduce the resolution below what the 63x camera gives.
+  - Done when: the cause is found with the single images of the run (`overview_single_images=True`) and the camera
+    calibration; the overview of a new run shows the corners, the QR code and 30 µm structures sharp enough to tell
+    them apart; the change is noted in `OPERATION_CHANGES.md`.
+- [ ] T263: Experiments without a measured drop outline, confirmed by hand (maintainer request 2026-12-18) [phase: B]
+  - Priority: medium
+  - Size: S
+  - Depends on: –
+  - Background: for short tests the maintainer does not want to measure the drop edges first. Today `resin_edges` /
+    `resin_corner_tr` / `resin_corner_bl` are required and `_check_center` refuses an experiment outside them.
+  - Done when: an experiment (and `SubstrateSpec` / `ExperimentSpec`) can be run without a drop outline; before any
+    motion the operator confirms once in a message box (lab) that the whole experiment area, given with its corner
+    coordinates and size, lies inside the drop; dry runs need an explicit flag instead of the box; the experiment
+    file records that the outline was confirmed by hand (no outline stored); layout plots and the substrate plan
+    work without the outline; tests for the refusal without confirmation and for the stored flag.
+- [ ] T264: Experiment design: smallest and fastest readable QR code (maintainer request 2026-12-18) [phase: B]
+  - Priority: medium
+  - Size: M
+  - Depends on: –
+  - Background: every experiment prints a QR code with its UUID (36 characters, error correction Q, pixel pitch 4 µm,
+    base 7 µm, anchor 2 µm, pillars 5 µm, vertical velocity 300 µm/s; `Experiment.add_qrcode_structure`). For short
+    test prints it should cost almost no time. The maintainer judges the readability after development.
+  - Done when: a design (`docs/design/QR_CODE_STUDY.md`) names the factors (text length / QR version, e.g. a short
+    ID instead of the UUID; error correction; pixel pitch; pillar and base height; hatch / slice; velocities;
+    power), a field of variants with their estimated print time, the layout on one substrate and the readability
+    criterion (phone app, camera image, DHM); the maintainer approves it; a script in `mains/Experiments/` prints the
+    field (layout and dry run tested); the result decides the new QR defaults (separate todo).
+
 - [ ] T260: `calc_polygons.py` cannot be imported (found during T259) [phase: B]
   - Priority: low
   - Size: S
@@ -443,6 +493,9 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
   - Size: S
   - Depends on: T68, T167
   - Decided 2026-11-26 (maintainer): second priority; runs on the prepared lab day T167.
+  - Status 2026-12-18 (maintainer review): the check ran through on the lab PC; restarts work. Open: the evaluation
+    of its folders (`docs/guides/LAB_TESTS.md` block L2). Found: T261 (homing leaves Y away from 0), T262 (overview
+    too poor). `power_map` / `voxel_material` move to the lab day T167.
   - Done when:
     - `mains/lab_checks/new_features_check.py` has run on the lab PC and every point of its checklist is
       recorded in WORKLOG.md as working or as a new todo;
