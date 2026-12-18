@@ -4650,3 +4650,13 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `test/test_aerobasic` 154 passed; every module of `aerobasic/programs/drawings/` imports except `calc_polygons` (fails the same way on `main_HR`, unrelated → T260).
 - **Commits:** `27820ac` refactor(drawings): delete the unused layered_objects module [T259]; bookkeeping in the following `docs(todo)` commit.
 - **Follow-ups:** T260.
+
+### 2026-12-18 12:57 CET — [T69, T261–T264] One list of all lab tests; todos from the maintainer's lab review
+- **Status:** done
+- **Changes:**
+  - `docs/guides/LAB_TESTS.md` (new): the single list of lab tests. It has a status board (ready / waits / done), a standard start, blocks L1–L12 (goal, needs, steps, pass if, send back), the observations alongside normal prints, and answers to the maintainer's review of the old checklist items A1–A5. It replaces Part A of `_system/LAB_PC_CHECKS.md` and all of `_system/LAB_TESTS_GUIDE.md`.
+  - `TODO.md`: new T261 (`home()` leaves Y away from 0: no `ABSOLUTE`, no wait; cause found in the code, not confirmed on the controller), T262 (camera overview too poor), T263 (experiments without a measured drop outline, confirmed by hand), T264 (design of a smallest / fastest readable QR code); status line in T69 (the check ran on the lab PC; the evaluation is L2).
+  - Outside the repository: `_system/LAB_PC_CHECKS(.de).md` (Part A removed, pointer to the new guide; Parts B and C kept), `_system/LAB_TESTS_GUIDE(.de).md` (pointer only), `_system/LAB_DATA_DECISIONS_OVERVIEW(.de).md` §4 note, `_system/TODO_SUMMARY(.de).md` (sources line, session note), `_system/CLAUDE.md` (file list).
+- **Tests:** none (documentation only). The commands, options, `# LAB:` names and API calls in the guide were checked against the scripts (`argparse` options, `PARAMETERS_FROM_LP4`, `calibrate_camera`, `CameraService.mode`, `--run-hardware`).
+- **Commits:** `a7c64cc` docs(guides): put every lab test into one list with status and recipes; bookkeeping in the following `docs(todo)` commit.
+- **Follow-ups:** T261–T264. The maintainer's answers: restarts work (no further restart check), the new-features check ran through, the 20x "highest range" rule (largest z) is as intended. `parametertest/common.py` still carries `RESIN = "IP-S"` as its lab value (pointed out in L5).
