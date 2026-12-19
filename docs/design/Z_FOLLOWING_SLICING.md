@@ -363,6 +363,11 @@ jumps between paths and without layer overhead**.
   zones (slope up to 0.39 > 0.2) split at almost every pixel, so the number of paths and jumps grows; the time
   above does not count them. LZ-2 decides whether a larger `max_slope` is possible; T276 (paths along iso-heights)
   removes the cause.
+- With the jumps (T279; same move model as `estimate_program_s`, checked layer by layer against it), whole
+  structure incl. the 3 µm socket, 200 × 200 µm: uniform 0.1 µm 13.8 min (3.4 min of it jumps); `band` 9.95 min
+  (1.6 min jumps), `band` with `max_slope=None` 9.7 min, `band` with `hold` 9.95 min, `surface` 10.3 min. So
+  z-following saves about 28 % of the whole print here even with the extra jumps of `split`; uniform slicing
+  jumps more because it writes 13 instead of 5 layers above the socket.
 - Building the paths was slow: `statistics()` took 30–110 s for 800 × 800 px (one `Point3D` per vertex). T277
   builds a whole layer at once (`zfollow.layer_paths`: all raster lines in one array with NaN separators, Douglas–
   Peucker for all sections per recursion level, vectorised serpentine, `IFOV_PolyLines.from_vertex_array`), in

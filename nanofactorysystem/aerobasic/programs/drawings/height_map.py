@@ -72,6 +72,19 @@ RASTER_BLOCK_PIXELS = 2_000_000
 COMPARE_SLICE_SIZE_UM = 0.1
 
 
+def _jumps(starts: np.ndarray, ends: np.ndarray, speed_mm_s: float) -> dict[str, Any]:
+    """ Laser-off moves of one layer: galvo centre (0, 0, plane) → first start, end of each line / path → next
+    start; time as in ``estimate_program_s`` (writing speed, Z limited by ``IFOV_Z_SPEED_MM_S``). µm in. """
+
+    if len(starts) == 0:
+        return {"jumps": 0, "jump_um": 0.0, "jump_s": 0.0}
+    previous = np.vstack([np.zeros((1, 3)), ends[:-1]])
+    steps = starts - previous
+    distances = np.linalg.norm(steps, axis=1)
+    seconds = np.maximum(distances / 1000 / speed_mm_s, np.abs(steps[:, 2]) / 1000 / IFOV_Z_SPEED_MM_S)
+    return {"jumps": len(starts), "jump_um": float(distances.sum()), "jump_s": float(seconds.sum())}
+
+
 def _zfollow():
     """ The z-following core, imported on first use (the slicer package loads trimesh and shapely). """
 
@@ -780,7 +793,11 @@ class HeightMap_IFOV(DrawableObject):
         dict
             ``writing_time_min`` is length / writing speed; with z-following every move takes at least
             |dz| / Z speed (``IFOV_Z_SPEED_MM_S``), as in :func:`nanofactorysystem.time_estimate.estimate_program_s`.
-            z-following adds ``vertices`` and per layer ``vertices``, ``z_range_um`` and ``time_s``.
+            ``jump_time_min`` adds the laser-off moves from the galvo centre to the first line and between the
+            lines / paths (T279; as in ``estimate_program_s`` a ``RAPID`` runs at the writing speed of the layer,
+            Z limited by ``ZF``), ``total_time_min`` is the sum (without layer overhead); per layer ``jumps``
+            and ``jump_s``. z-following adds ``vertices`` and per layer ``vertices``, ``z_range_um`` and
+            ``time_s``; ``uniform_comparison.time_ratio`` compares the total times.
         """
 
         objective_speed = ifov_writing_speed_mm_s(self.objective)
@@ -790,6 +807,9 @@ class HeightMap_IFOV(DrawableObject):
             if paths is None:
                 length = sum(math.dist((a.X, a.Y), (b.X, b.Y)) for a, b in segments)
                 layer = {"kind": kind, "z_um": z, "lines": len(segments), "length_um": length}
+                starts = np.array([(a.X, a.Y, 0.0) for a, _ in segments]).reshape(-1, 3)
+                ends = np.array([(b.X, b.Y, 0.0) for _, b in segments]).reshape(-1, 3)
+                layer |= _jumps(starts, ends, speed)
                 if self.is_z_following:
                     layer |= {"vertices": 2 * len(segments), "z_range_um": 0.0, "time_s": length / 1000 / speed}
             else:
@@ -804,6 +824,7 @@ class HeightMap_IFOV(DrawableObject):
                 layer = {"kind": kind, "z_um": z, "lines": len(offsets) - 1, "length_um": float(distances.sum()),
                          "vertices": len(vertices), "z_range_um": float(heights.max() - heights.min()),
                          "time_s": time_s}
+                layer |= _jumps(vertices[offsets[:-1]], vertices[offsets[1:] - 1], speed)
             per_layer.append(layer)
         length_um = sum(layer["length_um"] for layer in per_layer)
         result = {
@@ -815,10 +836,13 @@ class HeightMap_IFOV(DrawableObject):
             "max_lines_per_layer": max((layer["lines"] for layer in per_layer), default=0),
             "length_mm": length_um / 1000,
             "writing_time_min": length_um / 1000 / objective_speed / 60,
+            "jump_time_min": sum(layer["jump_s"] for layer in per_layer) / 60,
             "per_layer": per_layer,
         }
         if self.is_z_following:
             result["writing_time_min"] = sum(layer["time_s"] for layer in per_layer) / 60
+        result["total_time_min"] = result["writing_time_min"] + result["jump_time_min"]
+        if self.is_z_following:
             result["vertices"] = sum(layer["vertices"] for layer in per_layer)
             result["surface_layers"] = sum(1 for layer in per_layer if layer["kind"] == "surface")
             if compare_slice_size is not None:
@@ -828,8 +852,9 @@ class HeightMap_IFOV(DrawableObject):
                     "layers": uniform["layers"],
                     "length_mm": uniform["length_mm"],
                     "writing_time_min": uniform["writing_time_min"],
-                    "time_ratio": result["writing_time_min"] / uniform["writing_time_min"]
-                    if uniform["writing_time_min"] else float("nan"),
+                    "total_time_min": uniform["total_time_min"],
+                    "time_ratio": result["total_time_min"] / uniform["total_time_min"]
+                    if uniform["total_time_min"] else float("nan"),
                 }
         return result
 

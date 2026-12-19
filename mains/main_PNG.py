@@ -266,7 +266,8 @@ def preview(height_map: HeightMap_IFOV, show: bool = True) -> dict:
     print(
         f"{stats['layers']} layers ({stats['socket_layers']} socket), {stats['lines']} lines "
         f"(max {stats['max_lines_per_layer']} per layer), {stats['length_mm'] / 1000:.2f} m, "
-        f"about {stats['writing_time_min']:.0f} min writing (without jumps and layer overhead)"
+        f"about {stats['total_time_min']:.0f} min ({stats['writing_time_min']:.0f} min writing + "
+        f"{stats['jump_time_min']:.0f} min jumps, without layer overhead)"
     )
     if height_map.is_z_following:
         comparison = stats.get("uniform_comparison")
@@ -275,7 +276,7 @@ def preview(height_map: HeightMap_IFOV, show: bool = True) -> dict:
             f"{stats['vertices']} path vertices (≈ program lines)"
             + (
                 f"; uniform slicing at {comparison['slice_size_um']} µm: {comparison['layers']} layers, "
-                f"{comparison['writing_time_min']:.0f} min (z-following needs {comparison['time_ratio']:.0%})"
+                f"{comparison['total_time_min']:.0f} min (z-following needs {comparison['time_ratio']:.0%})"
                 if comparison
                 else ""
             )
