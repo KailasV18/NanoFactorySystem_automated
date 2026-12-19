@@ -11,7 +11,8 @@ so two exposures of a column are never more than the slicing distance Δ apart a
 the minimum top gap g to the exposure below it. Two methods decide which layer writes the top:
 
 * ``"band"`` (slicing dependence): layer k writes its plane and the tops of the columns whose top lies in its
-  band, z_(k−1) + g ≤ t < z_k + g; Z moves less than max(p, g) inside a layer.
+  band, z_(k−1) + g ≤ t < z_k + g; Z moves less than max(p, g) inside a layer (layer 1 with
+  ``low_columns="print"``: less than Δ, it also writes the tops 0 < t < g).
 * ``"surface"`` (surface following): layers 1 … K − 1 write only their planes; layer K writes every top.
 
 Both methods use K = ⌊(t_max − g) / p⌋ + 1 layers. :func:`line_paths` turns the exposure heights of one raster
@@ -60,7 +61,9 @@ class ZFollowParameters:
         ``"split"``: the path ends at the pixel edge and the next one starts there (Z moves with the laser
         off); ``"hold"``: the path stays at the pixel edge while Z moves (laser on).
     low_columns : {"skip", "print"}
-        Columns with 0 < t < g: not printed (``"skip"``, design Z5b) or written at t in layer 1.
+        Columns with 0 < t < g: written once at t in layer 1 (``"print"``, default, decision Z5b of
+        2026-12-19: g only prevents a second exposure closer than g, it is no lower limit of the structure)
+        or not printed (``"skip"``).
     """
 
     slice_um: float
@@ -70,7 +73,7 @@ class ZFollowParameters:
     z_tolerance_um: float = 0.005
     max_slope: Optional[float] = None
     steep_mode: str = "split"
-    low_columns: str = "skip"
+    low_columns: str = "print"
 
     def __post_init__(self) -> None:
         if not self.slice_um > 0:
