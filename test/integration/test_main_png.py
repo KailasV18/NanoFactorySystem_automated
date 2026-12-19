@@ -117,3 +117,39 @@ def test_dry_run_without_substrate(main_png, tmp_path, monkeypatch):
     folder = main_png.run(dry=True, workdir=tmp_path / "dry")
     assert folder.parent == tmp_path / "dry" / "out"
     assert ExperimentStore(folder).read().substrate_label == ""
+
+
+def test_z_following_settings(main_png, monkeypatch):
+    # T274: SLICING_MODE = "z_following" passes the z-following block to HeightMap_IFOV
+    monkeypatch.setattr(main_png, "SLICING_MODE", "z_following")
+    monkeypatch.setattr(main_png, "SLICE_UM", 0.35)
+    monkeypatch.setattr(main_png, "BULK_POWER_MW", 0.4)
+    height_map = main_png.structure()
+    assert height_map.is_z_following and height_map.slice_size == 0.35
+    assert (height_map.z_method, height_map.min_top_gap, height_map.max_slope) == ("band", 0.1, "auto")
+    assert height_map.layer_power("bulk") == 0.4 and height_map.layer_power("surface") == main_png.POWER_MW
+    stats = main_png.run(preview_only=True, dry=True)
+    assert stats["surface_layers"] >= 1 and stats["uniform_comparison"]["slice_size_um"] == 0.1
+
+
+def test_default_settings_keep_the_old_modes(main_png, monkeypatch):
+    assert main_png.z_following_arguments() == {} and main_png.structure().slicing_mode == "uniform"
+    monkeypatch.setattr(main_png, "ADAPTIVE_SLICING", True)
+    assert main_png.structure().slicing_mode == "adaptive"
+
+
+@pytest.mark.slow
+def test_z_following_dry_run(main_png, tmp_path, monkeypatch):
+    # T274: the whole experiment on simulated hardware with 3D surface layers
+    monkeypatch.setattr(main_png, "SUBSTRATE_LABEL", None)
+    monkeypatch.setattr(main_png, "SLICING_MODE", "z_following")
+    monkeypatch.setattr(main_png, "SLICE_UM", 0.35)
+    folder = main_png.run(dry=True, workdir=tmp_path / "dry")
+    store = ExperimentStore(folder)
+    assert "block" in [s.name for s in store.read().structures]
+    height_map = main_png.structure()
+    surface = [i for i, (kind, _, _) in enumerate(height_map.layers()) if kind == "surface"]
+    assert surface
+    # layer programs are stored in experiment.h5; a surface layer moves A, B and Z together
+    lines = store.read_program("block", surface[0]).splitlines()
+    assert any(line.startswith("LINEAR") and " Z" in line and " A" in line for line in lines)

@@ -341,6 +341,31 @@ Synthetic, without hardware, tolerances stated:
   layers, kinds and powers for both methods; JSON round trip incl. old JSON; dry run on the dummy backend.
 - `time_estimate`: `F5`/`AF5`/`BF5`/`ZF1` parsed (T267); Z-limited moves (T269).
 
+## 9a. First numbers (T274, synthetic DOE)
+
+The DOE PNG of `main_PNG.py` is only on the lab PC, so T274 used a synthetic kinoform with the same settings: Fresnel
+lens f = 500 µm, λ = 0.675 µm, zone height 1.298 µm (n = 1.52), 0.1 nm per gray value, pixel 0.25 µm, socket 3 µm at
+0.25 µm, lines along y at 63x. `statistics()` time = length / speed with every move at least |dz| / `ZF`, **without
+jumps between paths and without layer overhead**.
+
+| 200 × 200 µm (800 × 800 px) | layers above socket | structure time | program lines (structure) |
+|---|---|---|---|
+| uniform 0.1 µm | 13 | 3.49 min | 601 k |
+| `band`, `max_slope="auto"` (0.2), `split` | 5 | 1.45 min | 893 k |
+| `band`, `hold` | 5 | 1.78 min | 893 k |
+| `band`, `max_slope=None` | 5 | 1.55 min | 578 k |
+| `surface`, `max_slope="auto"` | 5 | 1.45 min | 811 k |
+| `surface`, `max_slope=None` | 5 | 1.55 min | 332 k |
+
+(50 × 50 µm: 0.24 → 0.10 min.) The socket (6.9 min) is not changed by the mode.
+
+- The structure writes about 2.4 × faster. The saving is real only if jumps do not eat it: with `split`, the outer
+  zones (slope up to 0.39 > 0.2) split at almost every pixel, so the number of paths and jumps grows; the time
+  above does not count them. LZ-2 decides whether a larger `max_slope` is possible; T276 (paths along iso-heights)
+  removes the cause.
+- Building the paths is slow: `statistics()` took 30–110 s for 800 × 800 px (one `Point3D` per vertex). A real DOE of
+  1 × 1 mm would take tens of minutes for the statistics and again for the programs: T277.
+
 ## 10. Later
 
 - **T276** path-optimised hatching (after T275): raster direction as a continuous mix of x and y, contour-parallel
