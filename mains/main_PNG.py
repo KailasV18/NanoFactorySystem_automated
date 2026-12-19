@@ -84,12 +84,13 @@ ADAPTIVE_SLICING = (
 SLICING_MODE: Optional[str] = None
 # None: "adaptive" if ADAPTIVE_SLICING else "uniform". "z_following" (T273, docs/design/Z_FOLLOWING_SLICING.md):
 # flat planes plus one exposure at the top of every pixel, written by lines that follow the surface in Z.
-# SLICE_UM is then the slicing distance (largest unexposed height in a column, e.g. 0.35), and the values
-# below apply.
+# Switching to it needs only this line; the values below apply then (SLICE_UM is not used for the structure).
+Z_FOLLOWING_SLICE_UM = 0.35  # slicing distance: largest unexposed height between two exposures of a pixel
 Z_METHOD = "band"  # "band": a layer writes the tops inside its band; "surface": the last layer writes every top
 MIN_TOP_GAP_UM = 0.1
 # Minimum distance of the top exposure from the plane below it: high enough that the extra exposure does not
-# lengthen the voxel, low enough that the top stays connected to the layer below. Planes are SLICE_UM - this apart.
+# lengthen the voxel, low enough that the top stays connected to the layer below. Planes are
+# Z_FOLLOWING_SLICE_UM - MIN_TOP_GAP_UM apart.
 TOP_OFFSET_UM = 0.0  # the top exposure lies this far below the design height
 BULK_POWER_MW: Optional[float] = None  # socket and flat bulk layers; None: POWER_MW (surface layers use POWER_MW)
 SURFACE_SPEED_MM_S: Optional[float] = None  # writing speed of the surface layers; None: the objective speed
@@ -147,9 +148,9 @@ def structure() -> HeightMap_IFOV:
         socket_height=SOCKET_HEIGHT_UM,
         center=Point3D(0, 0, -SUBSTRATE_DEPTH_UM),
         gray_offset=GRAY_OFFSET,
-        slice_size=SLICE_UM,
+        slice_size=Z_FOLLOWING_SLICE_UM if SLICING_MODE == "z_following" else SLICE_UM,
         hatch_size=HATCH_UM,
-        socket_slice_size=SOCKET_SLICE_UM,
+        socket_slice_size=SOCKET_SLICE_UM if SOCKET_SLICE_UM is not None else SLICE_UM,
         socket_hatch_size=SOCKET_HATCH_UM,
         adaptive_slicing=ADAPTIVE_SLICING and SLICING_MODE in (None, "adaptive"),
         power=POWER_MW,
