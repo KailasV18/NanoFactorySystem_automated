@@ -12,9 +12,10 @@ acceleration, so short moves are estimated too fast; compare it with the
 stored start and end times of the printed structures.
 
 Programs are in mm and mm/s (``METRIC``, ``SECONDS``). Recognised statements:
-``LINEAR``/``RAPID`` (axes X, Y, Z, A, B and a modal ``F``), ``F <speed>``
-(default speed; ``RAPID`` moves use it, else ``rapid_speed_mm_s``), ``ABSOLUTE``/``INCREMENTAL`` and
-``DWELL <s>``; everything else takes no time.
+``LINEAR``/``RAPID`` (axes X, Y, Z, A, B and a modal ``F``), ``F <speed>`` or
+``F<speed>`` as the program generator writes it (default speed; ``RAPID`` moves use it, else
+``rapid_speed_mm_s``), ``ABSOLUTE``/``INCREMENTAL`` and ``DWELL <s>``; everything else takes no
+time, including the axis feed rates ``AF<speed>``, ``BF<speed>``, ``ZF<speed>``.
 """
 import math
 import re
@@ -26,7 +27,7 @@ DEFAULT_RAPID_SPEED_MM_S = 10.0
 
 _MOVE = re.compile(r"^(LINEAR|RAPID)\b(.*)$")
 _ARGUMENT = re.compile(r"([XYZABEF])\s*(-?[0-9.]+(?:[eE][-+]?[0-9]+)?)")
-_SPEED = re.compile(r"^F\s+(-?[0-9.]+)$")
+_SPEED = re.compile(r"^F\s*(-?[0-9.]+(?:[eE][-+]?[0-9]+)?)$")
 _DWELL = re.compile(r"^DWELL\s+([0-9.]+)")
 
 
