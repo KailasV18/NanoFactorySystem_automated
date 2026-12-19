@@ -61,3 +61,15 @@ def test_ifov_lines_program_uses_the_objective_speed(objective, speed_mm_s):
     leaf = IFOV_Lines(Point3D(0, 0, 0), [(Point2D(0, 0), Point2D(100, 0))], velocity=5, power=None)
     program = next(leaf.iterate_layers(CoordinateSystem(unit=Unit.um), objective=objective))
     assert estimate_program_s("\n".join(program.lines)) == pytest.approx(0.1 / speed_mm_s, abs=1e-9)
+
+
+def test_z_speed_limits_moves_once_zf_is_set():
+    program = "\n".join([
+        "LINEAR X0 Y0 Z0 A0 B0",
+        "LINEAR Z0.010 F5",       # no ZF yet: 10 µm at 5 mm/s
+        "ZF1",
+        "LINEAR A0.010",          # flat: 10 µm at 5 mm/s, unchanged
+        "LINEAR A0.011 Z0.011",   # ramp: vector 1.4 µm at 5 mm/s, but 1 µm of Z at 1 mm/s
+        "LINEAR Z0.001",          # Z only: 10 µm at 1 mm/s
+    ])
+    assert estimate_program_s(program) == pytest.approx(0.002 + 0.002 + 0.001 + 0.010, abs=1e-12)
