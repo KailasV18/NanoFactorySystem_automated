@@ -44,7 +44,7 @@ with an evaluation after every layer capture; a camera live feed; a core that a 
 | 10 | Core ready for a GUI | T96, T97, T183–T188, T200 | T185 waits for the result of T183; axis rule below |
 | 11 | Standard test prints (PTD-01), **priority** (decision D7 of `TEST_PRINT_PTD01.md`) | T136–T161, T163 (done; T148/T149 open), T162 (in progress, T164), T164 | T148 before T149 |
 | 12 | System GUI version 0 (F15) | T191–T199 | T191 approved by the maintainer; needs T97, T184, T186 and OffAxisHolo L10 (`nfqt`) |
-| 13 | Z-following slicing for height maps (maintainer request 2026-12-19, implement now; `docs/design/Z_FOLLOWING_SLICING.md`, approved 2026-12-19 except Z5b) | T267–T276 (T266 done) | T275 (lab) before T276 |
+| 13 | Z-following slicing for height maps (maintainer request 2026-12-19, implement now; `docs/design/Z_FOLLOWING_SLICING.md`, approved 2026-12-19 except Z5b) | T274 (partial, rest T278), T275–T279 (T266–T273 done) | T275 / T278 (lab) before T276 |
 | B | Backlog (from T19 `todo_notes.md`, lab checks, follow-ups) | T67, T69, T109, T111, T112, T114, T215 → T165, T218, T166, T167, T219, T223; maintainer requests of 2026-12-02: T201–T204 (high), T206 (in progress); T207, T208 | T201 approved before T203 |
 
 Phases 6, 9 and 10 are independent of each other. Phase 7 can start with T82, T83 and T85 before
@@ -337,71 +337,6 @@ stops a running print uncontrolled; hardware stays the default backend, every pa
 Maintainer request 2026-12-19: implement now, without waiting for the lab checks; the lab comparison (T275) sets the
 defaults; afterwards path-optimised hatching (T276). The existing modes of `HeightMap_IFOV` stay byte-identical.
 
-- [ ] T267: `estimate_program_s` ignores the feed rates of IFOV programs (found during T266) [phase: 13]
-  - Priority: high
-  - Size: S
-  - Depends on: –
-  - Observed: `time_estimate._SPEED` matches only `F 5`, but programs write `F5`, `AF5`, `BF5`, `ZF1`
-    (`AeroBasicProgram.CONNECTED_SPEED`). An `IFOV_Lines` program with one 100 µm line is estimated at the
-    10 mm/s fallback; at 63x the writing time of every IFOV program is estimated about half as long as it is.
-  - Done when: `F5` sets the feed of `LINEAR` moves (and the default of `RAPID` moves, as `F 5` does today); `AF`,
-    `BF`, `ZF` are parsed and kept for T269; a test builds a real `IFOV_Lines` program (63x, 100 µm line in µm →
-    mm) and expects 0.02 s within 1e-9; the existing `F 5` test still passes; WORKLOG names how much the estimate
-    of a typical IFOV layer changes. Separate `fix:` commit.
-- [ ] T268: `IFOV_PolyLines` in `lines.py` with 3D vertices and an optional writing speed [phase: 13]
-  - Priority: high
-  - Size: S
-  - Depends on: T266
-  - Done when: the class lives in `drawings/lines.py` and `model3d.py` re-exports it; paths of `Point2D` give
-    byte-identical programs (existing tests, golden programs unchanged); `Point3D` vertices give
-    `Z = reference.Z + vertex.Z` on every `RAPID` and `LINEAR` of the path; `writing_speed_mm_s` replaces only
-    the objective speed (`F`, `AF`, `BF`) of the block; `split.plan_split` cuts a 3D program of 200 000 lines in
-    front of `RAPID A B Z`; NumPy docstrings.
-- [ ] T269: Z-limited move time in `estimate_program_s` [phase: 13]
-  - Priority: medium
-  - Size: S
-  - Depends on: T266, T267
-  - Done when: a move takes max(vector distance / F, |ΔZ| / ZF) once `ZF` is set (an upper estimate until LZ-2
-    shows how the controller treats `ZF` in a coordinated move; written in the module docstring); tests for a
-    flat line (unchanged), a ramp limited by Z and a Z-only move.
-- [ ] T270: Lab-check programs for Z-following lines (LZ-1, LZ-2) [phase: 13]
-  - Priority: high
-  - Size: S
-  - Depends on: T268
-  - Done when: `mains/lab_checks/z_follow_check.py` writes the LZ-1 and LZ-2 programs of
-    `Z_FOLLOWING_SLICING.md` §8 (laser off, IFOV on and off, ramps and sine profiles, objective and lower speed)
-    and runs as a dry run on the dummy backend; `docs/guides/LAB_TESTS.md` has a block with the Digital Scope
-    signals, the pass criteria and what to send back. The lab run itself is T275.
-- [ ] T271: Core module `slicer/zfollow.py` [phase: 13]
-  - Priority: high
-  - Size: M
-  - Depends on: T266
-  - Done when: the functions of design §5.1 exist for both methods (`band`, `surface`) with NumPy docstrings, pure NumPy / shapely, no IFOV or I/O;
-    the tests of design §9 (example table, seeded random maps with the gap / top / z-range / layer-count
-    invariants, flat map, steep split, simplification error, columns below g) pass.
-- [ ] T272: Characterisation tests of `HeightMap_IFOV` before the change [phase: 13]
-  - Priority: high
-  - Size: S
-  - Depends on: –
-  - Done when: `test/test_aerobasic/test_height_map.py` pins today's behaviour of `uniform`, `adaptive` and
-    `z_levels` on small maps (layers, masks, raster segments in both directions with `serpentine`, socket, PNG
-    round trip, `to_json`) and the program text of one small map per mode; no code change.
-- [ ] T273: `HeightMap_IFOV(slicing_mode="z_following")` [phase: 13]
-  - Priority: high
-  - Size: M
-  - Depends on: T268, T271, T272
-  - Done when: the parameters of design §5.2 work for both `z_method` values (`min_top_gap` required in this mode); surface layers use
-    `power` and `surface_speed`, socket and bulk layers `bulk_power`; programs via the 3D `IFOV_PolyLines`;
-    `adaptive_slicing=True` still works; old JSON loads and the new fields round-trip; `statistics()` has the
-    per-layer values and the comparison with `uniform`; T272 tests unchanged; dry run on the dummy backend.
-- [ ] T274: `main_PNG.py` settings, statistics of the real DOE and operator notes [phase: 13]
-  - Priority: high
-  - Size: S
-  - Depends on: T269, T273
-  - Done when: `main_PNG.py` has `SLICING_MODE`, `MIN_TOP_GAP_UM`, `TOP_OFFSET_UM`, `BULK_POWER_MW`,
-    `SURFACE_SPEED_MM_S`, `Z_TOLERANCE_UM`, `MAX_SLOPE`, each explained; the preview prints the z-following
-    statistics next to `uniform`; layers, program lines, split parts and estimated time of the real DOE PNG
-    (`surface_16bit.png`) are recorded in WORKLOG; `_system/OPERATION_CHANGES(.de).md` has an entry.
 - [ ] T275: Lab: Z-following lines and print comparison (LZ-1–LZ-3) [phase: 13]
   - Priority: high
   - Size: M
@@ -418,6 +353,34 @@ defaults; afterwards path-optimised hatching (T276). The existing modes of `Heig
     contour-parallel paths where the surface is steep, plane offsets per path against seams, lag compensation,
     ordering with the time model incl. Z; measured basis from T275) is approved; the implementation todos are
     added.
+
+- [ ] T277: Build z-following paths from arrays, not one `Point3D` per vertex (found during T274) [phase: 13]
+  - Priority: high
+  - Size: M
+  - Depends on: T273
+  - Observed: `statistics()` of an 800 × 800 px DOE takes 30–110 s, nearly all of it in `raster_paths` creating
+    `Point3D` objects and in `IFOV_PolyLines` formatting them (`Z_FOLLOWING_SLICING.md` §9a); a 1 × 1 mm DOE at
+    0.25 µm would take tens of minutes for the statistics and again for the programs.
+  - Done when: `raster_paths` returns (M, 3) arrays and `IFOV_PolyLines` (or a sibling) writes them vectorised; the
+    programs stay byte-identical (golden case `height_map_ifov_63x`, T273 tests); `statistics()` of the 800 × 800 px
+    synthetic DOE of §9a takes < 10 s on the development PC (measured before / after in WORKLOG).
+- [ ] T278: Statistics of the real DOE PNG in z-following mode (follow-up of T274) [phase: 13]
+  - Priority: high
+  - Size: S
+  - Depends on: T274; lab PC (the PNG `surface_16bit.png` is only there); better after T277
+  - Done when: `python main_PNG.py --preview` with `SLICING_MODE = "z_following"` (band and surface, `MAX_SLOPE`
+    "auto" and None) ran on the lab PC; layers, program lines, split parts and estimated time against uniform
+    0.1 µm are recorded in WORKLOG and in `Z_FOLLOWING_SLICING.md` §9a.
+- [ ] T279: Count jumps in the z-following statistics (found during T274) [phase: 13]
+  - Priority: medium
+  - Size: S
+  - Depends on: T273
+  - Observed: `statistics()` counts writing time only (as for the other modes), but `split` at steep zones turns
+    almost every pixel into its own path, so the jumps between paths grow and the time saving shown is too high
+    (`Z_FOLLOWING_SLICING.md` §9a).
+  - Done when: `statistics()` reports paths, jumps and an estimated jump time per layer for every mode (IFOV
+    jump model from `time_estimate`, stated in the docstring), and `uniform_comparison.time_ratio` includes them;
+    tests with stated tolerances.
 
 ### Phase B — Backlog (from T19 `todo_notes.md`, lab checks, follow-ups)
 
@@ -756,6 +719,16 @@ defaults; afterwards path-optimised hatching (T276). The existing modes of `Heig
 
 ## In Progress
 <!-- Claude Code moves a todo here when starting work. -->
+- [ ] T274: `main_PNG.py` settings, statistics of the real DOE and operator notes [phase: 13]
+  - Priority: high
+  - Size: S
+  - Depends on: T269, T273
+  - Done when: `main_PNG.py` has `SLICING_MODE`, `MIN_TOP_GAP_UM`, `TOP_OFFSET_UM`, `BULK_POWER_MW`,
+    `SURFACE_SPEED_MM_S`, `Z_TOLERANCE_UM`, `MAX_SLOPE`, each explained; the preview prints the z-following
+    statistics next to `uniform`; layers, program lines, split parts and estimated time of the real DOE PNG
+    (`surface_16bit.png`) are recorded in WORKLOG; `_system/OPERATION_CHANGES(.de).md` has an entry.
+  - Status 2026-12-19: settings, preview, dry run and operator notes done (`88f32c9`); the statistics of the
+    real DOE PNG need the lab PC → T278. Synthetic DOE numbers in `Z_FOLLOWING_SLICING.md` §9a.
 - [ ] T200: Record the GUI decisions GUI-E1–E11 in the master plan [phase: 10]
   - Priority: medium
   - Size: S
@@ -888,6 +861,13 @@ defaults; afterwards path-optimised hatching (T276). The existing modes of `Heig
 
 ## Done
 
+- [x] T273: `HeightMap_IFOV(slicing_mode="z_following")` — 2026-12-19 — both methods (`band`, `surface`), `min_top_gap` required, layer kinds socket / bulk / surface with `bulk_power` / `power` and `surface_speed`, surface layers as 3D `IFOV_PolyLines`, `max_slope="auto"`, statistics with Z limit and uniform comparison, JSON round trip incl. old JSON, dry run on the dummy controller; existing modes and golden programs unchanged — commits: `f20e05f`.
+- [x] T272: Characterisation tests of `HeightMap_IFOV` before the change — 2026-12-19 — `test/test_aerobasic/test_height_map.py` pins uniform / adaptive / z_levels, segments, socket, statistics, JSON and PNG; golden case `height_map_ifov_63x` pins the program text; no code change — commits: `2d031ef`.
+- [x] T271: Core module `slicer/zfollow.py` — 2026-12-19 — pure NumPy (no shapely needed: own vertical Douglas–Peucker); design example exact for both methods, seeded invariants (gap ≤ Δ, top gap ≥ g, same exposures in both methods, band z range < max(p, g), K), ramp / split / hold, simplification tolerance, low columns — commits: `687246e`.
+- [x] T270: Lab-check programs for Z-following lines (LZ-1, LZ-2) — 2026-12-19 — `mains/lab_checks/z_follow_check.py` writes 15 laser-off programs around `--at X Y Z` with manifest and dry run; the IFOV header's `LASEROVERRIDE AUTO` is replaced (not preceded) by OFF and guarded; the long program is split while still AUTO so the parts start at `RAPID A B Z`; LAB_TESTS.md block L13 — commits: `52290c0`.
+- [x] T269: Z-limited move time in `estimate_program_s` — 2026-12-19 — a move takes max(distance / F, |ΔZ| / ZF) once `ZF` is set (upper estimate until LZ-2, in the docstring) — commits: `dde5837`.
+- [x] T268: `IFOV_PolyLines` in `lines.py` with 3D vertices and an optional writing speed — 2026-12-19 — moved from `model3d.py` (re-exported), Z on every move of a 3D path, `writing_speed_mm_s` changes F / AF / BF only, the splitter cuts in front of `RAPID A B Z` — commits: `b085ea6`.
+- [x] T267: `estimate_program_s` ignores the feed rates of IFOV programs (found during T266) — 2026-12-19 — `F5`, `AF5`, `BF5`, `ZF1` are parsed; an IFOV layer at 63x was estimated at the 10 mm/s fallback, i.e. half its real writing time — commits: `326a1de`.
 - [x] T266: Design of z-following slicing for height maps (maintainer request 2026-12-19) — 2026-12-19 — `docs/design/Z_FOLLOWING_SLICING.md` approved in the session except Z5b (default `low_columns="skip"`, open decision): two methods `band` (slicing dependence) and `surface` (surface following) with the same exposures, minimum top gap g with plane pitch Δ − g, one power per layer, ramp / split / hold at steep steps; follow-ups T267–T276, F48–F50 — commits: `ef0c117`, this design update.
 - [x] T259: `MultiStageTask` in `aerobasic/programs/drawings/layered_objects.py` cannot run (found during T258; the entry first called it `LayeredObject`, a class that does not exist) — 2026-12-17 — maintainer decision: delete; the module (`LayerFactory`, `ListLayerFactory`, `SingleLayerFactory`, `ExecutableObject`, `MultiStageTask`) was imported nowhere; N058 in `future_todo.md` and the tree snapshot updated — commits: `27820ac`.
 - [x] T258: Programs generated from a program object are never deleted (found during T257) — 2026-12-17 — `Aerotech3200.run_program_as_task` writes a program object next to the execution copies (`~/nfs_exec` or `program_dir`), deletes it once the copy exists and lets the task read the copy, which goes with its `.ogm` on removal; golden command logs unchanged; the dead `LayeredObject` runner is T259 — commits: `f5984bf`.
