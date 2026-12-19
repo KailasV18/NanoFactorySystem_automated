@@ -17,6 +17,7 @@ NAN = np.nan
 def _params(**kw):
     kw.setdefault("slice_um", 0.35)
     kw.setdefault("min_top_gap_um", 0.10)
+    kw.setdefault("low_columns", "skip")  # the design example (§3) skips columns lower than g
     return ZFollowParameters(**kw)
 
 
@@ -54,13 +55,14 @@ def _columns(stack):
 
 
 @pytest.mark.parametrize("slice_um, gap_um", [(0.2, 0.0), (0.35, 0.05), (0.35, 0.10), (0.5, 0.2)])
-def test_invariants_on_random_maps(slice_um, gap_um):
+@pytest.mark.parametrize("low_columns", ["print", "skip"])
+def test_invariants_on_random_maps(slice_um, gap_um, low_columns):
     rng = np.random.default_rng(1234)
     heights = rng.uniform(0, 2.0, size=(20, 30))
     heights[rng.random(heights.shape) < 0.1] = 0.0  # socket only
     stacks = {}
     for method in ("band", "surface"):
-        params = ZFollowParameters(slice_um, gap_um, method=method)
+        params = ZFollowParameters(slice_um, gap_um, method=method, low_columns=low_columns)
         top = top_heights(heights, params)
         t_max = np.nanmax(top)
         n_layers = layer_count(top, params)
@@ -72,17 +74,30 @@ def test_invariants_on_random_maps(slice_um, gap_um):
                 assert exposures.size == 0
                 continue
             assert exposures[-1] == pytest.approx(t, abs=1e-12)
+            if t < gap_um:  # only with "print": one exposure at the top, closer than g to the socket top
+                assert low_columns == "print" and exposures.size == 1
+                continue
             steps = np.diff(np.concatenate(([0.0], exposures)))
             assert np.all(steps <= slice_um + 1e-9)
             assert steps[-1] >= gap_um - 1e-9
             assert np.allclose(steps[:-1], params.pitch_um, atol=1e-9)
         if method == "band":
-            for layer in stack:
+            for k, layer in enumerate(stack, start=1):
                 exposed = layer[np.isfinite(layer)]
+                # layer 1 also writes the low tops (0 < t < g) with "print": its range stays below Δ
+                bound = slice_um if (k == 1 and low_columns == "print") else max(params.pitch_um, gap_um)
                 if exposed.size:
-                    assert np.ptp(exposed) < max(params.pitch_um, gap_um) + 1e-9
+                    assert np.ptp(exposed) < bound + 1e-9
     for band, surface in zip(_columns(stacks["band"]), _columns(stacks["surface"])):
         np.testing.assert_allclose(np.sort(band), np.sort(surface), atol=1e-12)
+
+
+def test_low_columns_default_is_print():
+    """ Decision Z5b (2026-12-19): columns lower than g are printed once at their height. """
+
+    params = ZFollowParameters(0.35, 0.1)
+    assert params.low_columns == "print"
+    np.testing.assert_allclose(top_heights(np.array([0.0, 0.05, 0.4]), params), [NAN, 0.05, 0.4])
 
 
 def test_low_columns_and_top_offset():

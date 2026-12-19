@@ -145,7 +145,7 @@ CASES = {
         SetupIFOV(objective="Zeiss 63x"),
         HeightMap_IFOV(Point3D(0, 0, -1), Z_FOLLOWING_MAP_UM, 0.5, 0.5, slice_size=0.35, power=1.0,
                        slicing_mode="z_following", z_method="band", min_top_gap=0.1, bulk_power=2.0,
-                       alternating_hatch=True),
+                       alternating_hatch=True, low_columns="skip"),
         DropDirection.DOWN),
     "height_map_z_following_surface_63x": lambda: render(
         SetupIFOV(objective="Zeiss 63x"),

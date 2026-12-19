@@ -44,7 +44,7 @@ with an evaluation after every layer capture; a camera live feed; a core that a 
 | 10 | Core ready for a GUI | T96, T97, T183–T188, T200 | T185 waits for the result of T183; axis rule below |
 | 11 | Standard test prints (PTD-01), **priority** (decision D7 of `TEST_PRINT_PTD01.md`) | T136–T161, T163 (done; T148/T149 open), T162 (in progress, T164), T164 | T148 before T149 |
 | 12 | System GUI version 0 (F15) | T191–T199 | T191 approved by the maintainer; needs T97, T184, T186 and OffAxisHolo L10 (`nfqt`) |
-| 13 | Z-following slicing for height maps (maintainer request 2026-12-19, implement now; `docs/design/Z_FOLLOWING_SLICING.md`, approved 2026-12-19 except Z5b) | T274 (partial, rest T278), T275, T276, T278 (T266–T273, T277, T279 done) | T275 / T278 (lab) before T276 |
+| 13 | Z-following slicing for height maps (maintainer request 2026-12-19, implement now; `docs/design/Z_FOLLOWING_SLICING.md`, approved 2026-12-19, Z5b decided the same day) | T274 (partial, rest T278), T275, T276, T278 (T266–T273, T277, T279 done) | T275 / T278 (lab) before T276 |
 | B | Backlog (from T19 `todo_notes.md`, lab checks, follow-ups) | T67, T69, T109, T111, T112, T114, T215 → T165, T218, T166, T167, T219, T223; maintainer requests of 2026-12-02: T201–T204 (high), T206 (in progress); T207, T208 | T201 approved before T203 |
 
 Phases 6, 9 and 10 are independent of each other. Phase 7 can start with T82, T83 and T85 before
@@ -94,7 +94,6 @@ session 2026-11-17/18, master plan v0.4). Still deferred and relevant here:
 | PTD-01 D9 | Does `SET_POWER` inside a running program wait for the attenuator? (`docs/design/TEST_PRINT_PTD01.md` §12.1) | lab check T148 (lines only, several dwell levels) before the parameter tests | `dwell_after_power_s` value; T149 |
 | GUI-E11 | Whether and how a system-wide axis convention is introduced (sketch of 2026-12-02 is an observation only); which axis the `sample` frame mirrors per drop direction; camera and DHM-camera orientation | after the checks of T183 and F44 | T185; any change of a convention |
 | T206-a | Mail server, port / security and account for the operator mail (`docs/guides/MAIL_NOTIFICATION.md`) | maintainer (IT of the institute) | lab check A9.3 of T206 |
-| T266 Z5b | Z-following slicing: columns lower than `min_top_gap` not printed (default `low_columns="skip"`) or written at their height (`"print"`) (`docs/design/Z_FOLLOWING_SLICING.md` §4) | maintainer | default of `low_columns` (T273) |
 
 ## Decided
 
@@ -133,6 +132,7 @@ session 2026-11-17/18, master plan v0.4). Still deferred and relevant here:
 | T183 | 2026-12-05 | The frame names of the coordinate document are approved only after lab check A9.7 (camera and DHM orientation). |
 | S8 / T203 / T213 (2026-12-06) | 2026-12-06 | Slicer structures: a grid whose cell is the printable field (S2, with or without the DHM) is laid over any input (PNG, STL, other 3D files), every layer is cut at the grid lines and the tiles of a layer are printed one after another (implemented with one program per (layer, tile), because the splitter and the continuation repeat only the header); a changed galvo calibration at a restart only warns and a started structure keeps its built transform (the calibration does not change the print itself); the 2 × 2 vernier check becomes a lab check (T204) and is fully programmed beforehand. |
 | Z1–Z11 (T266) | 2026-12-19 | `Z_FOLLOWING_SLICING.md` §4: `HeightMap_IFOV` first, tpp_slicer and meshes later (F48); two methods, `z_method="band"` (slicing dependence: a layer writes the tops inside its band, Z moves less than Δ) and `"surface"` (surface following: flat planes, then one layer with every top); one power per layer (power inside a layer later, F49); `min_top_gap` g from the script (large enough that the top exposure does not only lengthen the voxel below, small enough that it still connects): a plane closer than g below the top is skipped and the column gets its top exposure instead; plane pitch Δ − g; ramp up to `max_slope` (`"auto"` = Z speed / writing speed), above it split (default) or hold (galvo stays, Z finishes the step); top offset 0; serpentine stays an option, path-optimised hatching after the lab comparison (T276); a slower writing speed for surface layers is allowed as an option; the voxel length is the operator's responsibility; implement now, lab checks afterwards. Still proposed: Z5b. |
+| Z5b (T266) | 2026-12-19 | Columns lower than `min_top_gap` are printed once at their height (default `low_columns="print"`; without a socket no flat bottom layer under them); g only prevents a second exposure closer than g, it is no lower limit; `"skip"` stays selectable — commits: `220afbb`, `d5b077c`. |
 
 ## Open
 

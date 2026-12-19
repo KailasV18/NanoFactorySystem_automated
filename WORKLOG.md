@@ -4802,3 +4802,21 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `integration/test_main_png.py` 11 passed (incl. the three dry runs).
 - **Commits:** `b65dd4e` feat(main_PNG): own slicing distance for z-following [T274]
 - **Follow-ups:** T278 (lab PC).
+
+### 2026-12-19 14:14 CET — [T266] Decision Z5b: print columns lower than the top gap
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/aerobasic/slicer/zfollow.py`: default `low_columns="print"`; docstrings (band layer 1 spans < Δ with "print").
+  - `nanofactorysystem/aerobasic/programs/drawings/height_map.py`: default `"print"`; without a socket the flat bottom layer at z = 0 leaves out columns lower than g (their top is their only exposure).
+  - `mains/main_PNG.py`: `LOW_COLUMNS = "print"`; the preview compares with uniform slicing at `SLICE_UM` (was fixed 0.1 µm).
+  - `test/slicer/test_zfollow.py`: default test; invariants with both settings; design-example helper pins "skip".
+  - `test/test_aerobasic/test_height_map.py`: default test, no-socket test; helper pins "skip".
+  - `test/test_aerobasic/test_golden_programs.py`: band case pins "skip".
+  - `test/golden/height_map_z_following_surface_63x.txt`: re-recorded on purpose (pixel of 0.05 µm gets its top exposure, 2 lines).
+  - `test/integration/test_main_png.py`: comparison at `SLICE_UM`, default "print".
+  - `docs/design/Z_FOLLOWING_SLICING.md`: Z5b decided.
+  - `TODO.md`: Z5b moved from open decisions to decided; phase-13 row.
+  - Outside the repository: `_system/DECISIONS(.de).md`, `_system/OPERATION_CHANGES(.de).md`.
+- **Tests:** `test/slicer/`, `test/test_aerobasic/`, `test_time_estimate.py`, `integration/test_z_follow_check.py`, `integration/test_main_png.py` (not slow) passed after the fix of the band bound; `test_zfollow.py`, `test_height_map.py`, `test_golden_programs.py` 98 passed; `test_main_png.py` incl. slow 11 passed.
+- **Commits:** `220afbb` feat(slicer): print columns lower than the top gap by default [T266], `d5b077c` docs(design): record decision Z5b for z-following slicing [T266]
+- **Follow-ups:** none.

@@ -185,6 +185,7 @@ def zf_structure(**kw):
     kw.setdefault("power", 1.0)
     kw.setdefault("max_slope", None)
     kw.setdefault("height_map", EXAMPLE)
+    kw.setdefault("low_columns", "skip")  # expected values below were derived with skipped low columns
     return structure(slicing_mode="z_following", **kw)
 
 
@@ -224,6 +225,23 @@ def test_z_following_without_socket_starts_with_a_flat_bottom_layer():
     kind, z, mask = s.layers()[0]
     assert (kind, z, mask[0].astype(int).tolist()) == ("bulk", 0.0, [0, 1, 1, 1, 1])
     assert len(s.layers()) == 5
+
+
+def test_low_columns_default_is_print():
+    """ Decision Z5b: ``HeightMap_IFOV`` prints columns lower than ``min_top_gap`` by default. """
+
+    s = structure(slicing_mode="z_following", slice_size=0.35, min_top_gap=0.1, power=1.0, max_slope=None,
+                  height_map=EXAMPLE)
+    assert s.low_columns == "print"
+    assert s.zfollow_parameters().low_columns == "print"
+
+
+def test_low_columns_without_socket_are_exposed_once():
+    # Z5b: no flat bottom layer under a column lower than g, its top at 0.08 is its only exposure
+    s = zf_structure(low_columns="print", socket_height=0.0)
+    kind, z, bottom = s.layers()[0]
+    assert (kind, z, bottom[0].astype(int).tolist()) == ("bulk", 0.0, [0, 1, 1, 1, 1])
+    assert s.layer_exposure(1).z_um[0][0] == pytest.approx(0.08)
 
 
 def test_low_columns_print():

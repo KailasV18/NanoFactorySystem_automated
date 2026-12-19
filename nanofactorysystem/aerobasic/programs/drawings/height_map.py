@@ -215,8 +215,9 @@ class HeightMap_IFOV(DrawableObject):
         laser off (``"split"``) or keep the galvo at the pixel edge while Z
         moves with the laser on (``"hold"``).
     low_columns : {"skip", "print"}
-        z-following: columns lower than ``min_top_gap`` are not printed
-        (``"skip"``) or written at their top in the first layer (``"print"``).
+        z-following: columns lower than ``min_top_gap`` are written once at
+        their top in the first layer (``"print"``, default, decision Z5b) or
+        not printed (``"skip"``).
     socket_slice_size : float, optional
         Layer height of the socket; default ``slice_size``.
     socket_hatch_size : float, optional
@@ -272,7 +273,7 @@ class HeightMap_IFOV(DrawableObject):
             z_tolerance: float = 0.005,
             max_slope: float | str | None = "auto",
             steep_mode: str = "split",
-            low_columns: str = "skip",
+            low_columns: str = "print",
     ):
         super().__init__()
         self.png_path: Optional[Path] = None
@@ -541,8 +542,10 @@ class HeightMap_IFOV(DrawableObject):
         n_layers = zf.layer_count(top, params)
         layers = []
         if self.socket_height == 0 and n_layers:
-            # Without a socket every printed column starts with a flat bottom layer at z = 0 (as uniform slicing)
-            layers.append(("bulk", 0.0, np.isfinite(top), 0))
+            # Without a socket every printed column starts with a flat bottom layer at z = 0 (as uniform slicing),
+            # except columns lower than g (low_columns="print"): their top is their only exposure (Z5b)
+            bottom = np.isfinite(top) & (np.nan_to_num(top) >= self.min_top_gap - 1e-9)
+            layers.append(("bulk", 0.0, bottom, 0))
         for k in range(1, n_layers + 1):
             exposure = zf.layer_exposure(top, k, params, n_layers)
             kind = "surface" if exposure.is_surface else "bulk"

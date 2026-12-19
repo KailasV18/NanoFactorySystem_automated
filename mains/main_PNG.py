@@ -70,7 +70,7 @@ GRAY_OFFSET = 0  # gray value of height 0 (top of the socket); darker pixels cou
 # Printing: defaults that usually stay as they are
 # =================================================================================================
 POWER_MW = 0.25  # laser power
-SLICE_UM = 0.1  # layer height of the structure
+SLICE_UM = 0.1  # layer height of the structure; with z-following the uniform reference of the preview
 HATCH_UM: Optional[float] = None  # line distance; None: the pixel size
 SOCKET_HEIGHT_UM = (
     3.0  # socket under the whole image (incl. SUBSTRATE_DEPTH_UM); 0: none
@@ -84,7 +84,8 @@ ADAPTIVE_SLICING = (
 SLICING_MODE: Optional[str] = None
 # None: "adaptive" if ADAPTIVE_SLICING else "uniform". "z_following" (T273, docs/design/Z_FOLLOWING_SLICING.md):
 # flat planes plus one exposure at the top of every pixel, written by lines that follow the surface in Z.
-# Switching to it needs only this line; the values below apply then (SLICE_UM is not used for the structure).
+# Switching to it needs only this line; the values below apply then. SLICE_UM is then not used for the
+# structure: the preview compares the time with uniform slicing at SLICE_UM.
 Z_FOLLOWING_SLICE_UM = 0.35  # slicing distance: largest unexposed height between two exposures of a pixel
 Z_METHOD = "band"  # "band": a layer writes the tops inside its band; "surface": the last layer writes every top
 MIN_TOP_GAP_UM = 0.1
@@ -97,7 +98,7 @@ SURFACE_SPEED_MM_S: Optional[float] = None  # writing speed of the surface layer
 Z_TOLERANCE_UM = 0.005  # largest height error of a simplified path (fewer program lines)
 MAX_SLOPE = "auto"  # dz/ds above which STEEP_MODE applies; "auto": Z speed / writing speed; None: always ramp
 STEEP_MODE = "split"  # above MAX_SLOPE: "split" (Z moves with the laser off) or "hold" (galvo waits, laser on)
-LOW_COLUMNS = "skip"  # pixels lower than MIN_TOP_GAP_UM: "skip" (not printed) or "print"
+LOW_COLUMNS = "print"  # pixels lower than MIN_TOP_GAP_UM: "print" (one exposure at their height) or "skip"
 HATCHING_DIRECTION = HatchingDirection.X
 # Step direction of the raster lines (socket and structure): X = lines along y, stepped along x
 # (the fast exposure moves run on y, x only steps by the line distance); Y = lines along x,
@@ -255,7 +256,7 @@ def preview(height_map: HeightMap_IFOV, show: bool = True) -> dict:
         ``HeightMap_IFOV.statistics()``.
     """
 
-    stats = height_map.statistics()
+    stats = height_map.statistics(compare_slice_size=SLICE_UM)
     width, length, height = stats["size_um"]
     print(
         f"{PNG.name}: {height_map.n_cols} x {height_map.n_rows} px, max gray height {height_map.max_height:.3f} µm"

@@ -129,7 +129,10 @@ def test_z_following_settings(main_png, monkeypatch):
     assert (height_map.z_method, height_map.min_top_gap, height_map.max_slope) == ("band", 0.1, "auto")
     assert height_map.layer_power("bulk") == 0.4 and height_map.layer_power("surface") == main_png.POWER_MW
     stats = main_png.run(preview_only=True, dry=True)
-    assert stats["surface_layers"] >= 1 and stats["uniform_comparison"]["slice_size_um"] == 0.1
+    # the preview compares with uniform slicing at SLICE_UM
+    assert stats["surface_layers"] >= 1
+    assert stats["uniform_comparison"]["slice_size_um"] == main_png.SLICE_UM
+    assert height_map.low_columns == "print"  # decision Z5b
 
 
 def test_default_settings_keep_the_old_modes(main_png, monkeypatch):

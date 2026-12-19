@@ -1,7 +1,7 @@
 # Z-following slicing for height maps (T266)
 
-Status: approved 2026-12-19 (maintainer, in the session), except Z5b, which is still proposed: it is implemented with
-the proposed default and can be switched (§4).
+Status: approved 2026-12-19 (maintainer, in the session); Z5b decided the same day: columns lower than g are
+printed (§4).
 
 Todo: T266 (design). Follow-ups: T267–T276 (phase 13 of `TODO.md`); later ideas F48–F50 (`future_todo.md`).
 Maintainer instruction 2026-12-19: implement now, without waiting for the lab checks; the lab checks (§8) set the
@@ -78,7 +78,10 @@ nothing above the top
 ```
 
 A plane closer than g below the top is skipped; the column gets its top exposure instead (maintainer rule).
-Columns with t < g are not printed (Z5b, **proposed**; `low_columns="print"` writes them at t instead).
+Columns with 0 < t < g are printed once at t, in layer 1 (Z5b, decided 2026-12-19: g only prevents a second
+exposure closer than g, it is no lower limit of the structure; `low_columns="skip"` leaves them out). Without a
+socket they get no flat bottom layer at z = 0, so t is their only exposure; with a socket the socket top lies below
+them. In band mode layer 1 then spans less than Δ in Z instead of less than max(p, g).
 
 Guarantees for every printed column (checked by tests, §9): consecutive exposures are p apart between planes; the
 top is in [g, Δ) above the last exposure below it; the last exposure is at t (within the simplification tolerance,
@@ -139,7 +142,7 @@ One raster line of layer L2 with `band`, written as one laser-on path:
 | Z4 | Steep transitions | Ramp while the slope is at most `max_slope`; above it `steep_mode` decides (Z11) | decided 2026-12-19 |
 | Z5 | Minimum top gap | g = `min_top_gap` from the script; a plane closer than g below the top is skipped and the column gets its top exposure instead; g as chosen in §3.1 | decided 2026-12-19 |
 | Z5a | Plane pitch | p = Δ − g, so no gap exceeds Δ | decided 2026-12-19 |
-| Z5b | Columns with t < g | not printed (height error < g), default `low_columns="skip"`; `"print"` writes them at t, closer than g above the socket top | **proposed** |
+| Z5b | Columns with t < g | printed once at t (default `low_columns="print"`; no bottom layer under them without a socket); `"skip"` leaves them out | decided 2026-12-19 |
 | Z6 | Top offset | s = `top_offset`, default 0 (no voxel values needed) | decided 2026-12-19 |
 | Z7 | Print order | `serpentine` stays an option; path-optimised hatching (raster direction mixed continuously between x and y, contour-parallel paths, plane offsets per path, ordered by the time model) after the lab comparison T275 (T276) | decided 2026-12-19 |
 | Z8 | Writing speed | A slower IFOV writing speed for surface layers is allowed as an option (`surface_speed`, default: the objective speed) | decided 2026-12-19 |
@@ -195,7 +198,7 @@ class ZFollowParameters:
     z_tolerance_um: float = 0.005            # vertical tolerance of the path simplification
     max_slope: float | None = None           # |dz/ds| above which steep_mode applies; None = never
     steep_mode: str = "split"                # "split" | "hold"
-    low_columns: str = "skip"                # "skip" | "print" (Z5b)
+    low_columns: str = "print"               # "print" | "skip" (Z5b)
 
     @property
     def pitch_um(self) -> float: ...         # p = Δ − g
@@ -233,7 +236,7 @@ HeightMap_IFOV(...,
                z_tolerance=0.005,
                max_slope="auto",             # Z9
                steep_mode="split",           # Z11
-               low_columns="skip")           # Z5b
+               low_columns="print")          # Z5b
 ```
 
 - `adaptive_slicing=True` stays accepted and means `slicing_mode="adaptive"`; stored specs without the new fields
