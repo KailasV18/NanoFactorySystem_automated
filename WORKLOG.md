@@ -4671,3 +4671,14 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** none (documentation only). Checked while writing: `estimate_program_s` returns 10 s for an `IFOV_Lines` program with one line of length 100 in program units, i.e. it uses the 10 mm/s fallback instead of `F5` (→ T267).
 - **Commits:** `ef0c117` docs(design): design z-following slicing for height maps [T266]; bookkeeping in the following `docs(todo)` commit.
 - **Follow-ups:** T267–T276 (T267 and T272 do not depend on the approval); F48–F50. The branch starts from `main_HR` without the T265 commits of `feat/pt-print-cell-by-cell`: merging both may need a manual merge of `TODO.md` / `WORKLOG.md`.
+
+### 2026-12-19 11:55 CET — [T266] Design update: two methods, approval
+- **Status:** done (Z5b still proposed: default `low_columns="skip"`, open decision in `TODO.md`)
+- **Changes:**
+  - `docs/design/Z_FOLLOWING_SLICING.md`: the maintainer's two methods, `z_method="band"` (slicing dependence) and `"surface"` (surface following: flat planes, then one layer with every top; galvo may stay in place while Z finishes a step). Same exposures and layer count in both. Also: how to choose `min_top_gap`; Z5a (pitch Δ − g) and Z9 (`max_slope="auto"`) decided; new Z11 `steep_mode` split / hold; risks of the surface method; status approved 2026-12-19 except Z5b.
+  - `TODO.md`: phase-plan row, open decision reduced to Z5b, decided row Z1–Z11, T271 / T273 name both methods, T266 → Done.
+  - Outside the repository: `_system/DECISIONS(.de).md` §0 / §13, `_system/TODO_SUMMARY(.de).md`.
+- **Tests:** none (documentation only).
+- **Commits:** `c458180` docs(design): add the surface-following method, approve the design [T266]; bookkeeping in the following `docs(todo)` commit.
+- **Follow-ups:** Z5b (maintainer); T267–T274 next, T275 lab, T276 after T275.
+
