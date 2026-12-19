@@ -4820,3 +4820,30 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `test/slicer/`, `test/test_aerobasic/`, `test_time_estimate.py`, `integration/test_z_follow_check.py`, `integration/test_main_png.py` (not slow) passed after the fix of the band bound; `test_zfollow.py`, `test_height_map.py`, `test_golden_programs.py` 98 passed; `test_main_png.py` incl. slow 11 passed.
 - **Commits:** `220afbb` feat(slicer): print columns lower than the top gap by default [T266], `d5b077c` docs(design): record decision Z5b for z-following slicing [T266]
 - **Follow-ups:** none.
+
+### 2026-12-19 15:40 CET — [T280] Correct the z-following layer model
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/aerobasic/slicer/zfollow.py`: planes k·Δ; tops rounded to `z_step_um` in their layer j = ⌊t/Δ⌋; the one plane less than g below a top is skipped; `LayerExposure(plane, top_um)`, `plane_skipped`, `column_exposures`; `exposure_stack` removed (BREAKING for this module).
+  - `nanofactorysystem/aerobasic/programs/drawings/height_map.py`: each layer = bulk sub-layer (plane) + surface sub-layer (tops); `z_step`, `path_mode`, `bulk_hatch`; `contour_layer_vertices`; header without "hatching" for contour paths.
+  - `mains/main_PNG.py`: `Z_STEP_UM = 0.05`, `PATH_MODE = "contour"`, `BULK_HATCH_UM = None`; comments of the corrected strategy.
+  - `test/slicer/test_zfollow.py`, `test/test_aerobasic/test_height_map.py`: rewritten for the corrected model (design example, 3.5 µm → 10 layers, invariants against the scalar rule, sub-layers, contour, bulk hatch, time = program estimate).
+  - `test/test_aerobasic/test_golden_programs.py`, `test/golden/height_map_z_following_{band,surface}_63x.txt` (re-recorded on purpose), `test/golden/height_map_z_following_contour_63x.txt` (new).
+  - `test/integration/test_main_png.py`: new settings.
+  - `docs/design/Z_FOLLOWING_SLICING.md`: §1, §3 (rule, example), §4 (Z5, Z5a, Z7 corrected; Z12–Z14), §5, §6.6, §9, §9a numbers, §10.
+  - `TODO.md`: T280, T281 done; T276 reduced to the rest; decided row; phase-13 row.
+  - Outside the repository: `_system/DECISIONS(.de).md`, `_system/OPERATION_CHANGES(.de).md`, `_system/TODO_SUMMARY(.de).md`.
+- **Tests:** `test/slicer/`, `test/test_aerobasic/`, `test_time_estimate.py`, `integration/test_z_follow_check.py`, `integration/test_main_png.py` (not slow): 295 passed; `test_main_png.py` incl. slow dry runs: 11 passed.
+- **Commits:** `26cba09` fix(slicer): z-following planes at k*slice, tops in height steps [T266], `1f903ff` feat(main_PNG): height step, contour tops and bulk hatch [T266], `3349d09` docs(design): corrected z-following model and contour paths [T266]
+- **Follow-ups:** T275 (lab comparison with the corrected model), T276 (rest), T278.
+
+### 2026-12-19 15:40 CET — [T281] Contour-following paths for the z-following tops
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/aerobasic/slicer/contour_paths.py` (new): Warnsdorff walk over every grid point of a sub-layer, Z ramps within `max_slope`, nearest-point jumps (k-d tree), straight runs merged. Distance-transform ring contours were tried and rejected (gaps or double traces in 1–2 px bands).
+  - `test/slicer/test_contour_paths.py` (new).
+  - Integration in `height_map.py` / `main_PNG.py`: see T280.
+- **Tests:** `test_contour_paths.py` 9 passed; synthetic DOE 200 / 500 µm: tops 241 k → 58 k / 352 k → 101 k paths, whole print 9.3 → 8.4 / 56.5 → 51.5 min.
+- **Commits:** `755634e` feat(slicer): add contour-following walk for z-following tops [T276]; integration in `26cba09`, `1f903ff`
+- **Follow-ups:** T276 (rest after T275).
+

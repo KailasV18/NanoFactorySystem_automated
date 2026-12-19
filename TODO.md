@@ -44,7 +44,7 @@ with an evaluation after every layer capture; a camera live feed; a core that a 
 | 10 | Core ready for a GUI | T96, T97, T183–T188, T200 | T185 waits for the result of T183; axis rule below |
 | 11 | Standard test prints (PTD-01), **priority** (decision D7 of `TEST_PRINT_PTD01.md`) | T136–T161, T163 (done; T148/T149 open), T162 (in progress, T164), T164 | T148 before T149 |
 | 12 | System GUI version 0 (F15) | T191–T199 | T191 approved by the maintainer; needs T97, T184, T186 and OffAxisHolo L10 (`nfqt`) |
-| 13 | Z-following slicing for height maps (maintainer request 2026-12-19, implement now; `docs/design/Z_FOLLOWING_SLICING.md`, approved 2026-12-19, Z5b decided the same day) | T274 (partial, rest T278), T275, T276, T278 (T266–T273, T277, T279 done) | T275 / T278 (lab) before T276 |
+| 13 | Z-following slicing for height maps (maintainer request 2026-12-19, implement now; `docs/design/Z_FOLLOWING_SLICING.md`, approved 2026-12-19, Z5b decided the same day) | T274 (partial, rest T278), T275, T276, T278 (T266–T273, T277, T279–T281 done) | T275 / T278 (lab) before T276 |
 | B | Backlog (from T19 `todo_notes.md`, lab checks, follow-ups) | T67, T69, T109, T111, T112, T114, T215 → T165, T218, T166, T167, T219, T223; maintainer requests of 2026-12-02: T201–T204 (high), T206 (in progress); T207, T208 | T201 approved before T203 |
 
 Phases 6, 9 and 10 are independent of each other. Phase 7 can start with T82, T83 and T85 before
@@ -132,6 +132,7 @@ session 2026-11-17/18, master plan v0.4). Still deferred and relevant here:
 | T183 | 2026-12-05 | The frame names of the coordinate document are approved only after lab check A9.7 (camera and DHM orientation). |
 | S8 / T203 / T213 (2026-12-06) | 2026-12-06 | Slicer structures: a grid whose cell is the printable field (S2, with or without the DHM) is laid over any input (PNG, STL, other 3D files), every layer is cut at the grid lines and the tiles of a layer are printed one after another (implemented with one program per (layer, tile), because the splitter and the continuation repeat only the header); a changed galvo calibration at a restart only warns and a started structure keeps its built transform (the calibration does not change the print itself); the 2 × 2 vernier check becomes a lab check (T204) and is fully programmed beforehand. |
 | Z1–Z11 (T266) | 2026-12-19 | `Z_FOLLOWING_SLICING.md` §4: `HeightMap_IFOV` first, tpp_slicer and meshes later (F48); two methods, `z_method="band"` (slicing dependence: a layer writes the tops inside its band, Z moves less than Δ) and `"surface"` (surface following: flat planes, then one layer with every top); one power per layer (power inside a layer later, F49); `min_top_gap` g from the script (large enough that the top exposure does not only lengthen the voxel below, small enough that it still connects): a plane closer than g below the top is skipped and the column gets its top exposure instead; plane pitch Δ − g; ramp up to `max_slope` (`"auto"` = Z speed / writing speed), above it split (default) or hold (galvo stays, Z finishes the step); top offset 0; serpentine stays an option, path-optimised hatching after the lab comparison (T276); a slower writing speed for surface layers is allowed as an option; the voxel length is the operator's responsibility; implement now, lab checks afterwards. Still proposed: Z5b. |
+| Z5, Z5a, Z7, Z12–Z14 (T266, correction) | 2026-12-19 | Maintainer correction of the layer model: planes k·Δ (not k·(Δ − g)), a 3.5 µm structure at 0.35 µm has 10 layers; every column is exposed in all planes up to its top and once at its top, rounded to the height step `z_step` (0.05 µm: at most 7 levels per layer, Z moves at most Δ − s inside a layer); g only prevents a double exposure (the one plane less than g below a top is skipped, all planes below stay); contour-following paths for the tops brought forward before T275 (`path_mode="contour"`); `bulk_hatch` for the planes — commits: `755634e`, `26cba09`, `1f903ff`, `3349d09` (T280, T281). |
 | Z5b (T266) | 2026-12-19 | Columns lower than `min_top_gap` are printed once at their height (default `low_columns="print"`; without a socket no flat bottom layer under them); g only prevents a second exposure closer than g, it is no lower limit; `"skip"` stays selectable — commits: `220afbb`, `d5b077c`. |
 
 ## Open
@@ -345,14 +346,14 @@ defaults; afterwards path-optimised hatching (T276). The existing modes of `Heig
     coordinated move); LZ-3 printed and measured (height error, seams at z_k + g, run time against `uniform`);
     the defaults of `min_top_gap`, `z_tolerance`, `max_slope` and `surface_speed` are decided and recorded in the
     design.
-- [ ] T276: Design: path-optimised hatching for z-following layers [phase: 13]
-  - Priority: high
+- [ ] T276: Design: rest of the path-optimised hatching for z-following layers [phase: 13]
+  - Priority: medium
   - Size: M
   - Depends on: T275
-  - Done when: `docs/design/PATH_OPTIMIZED_HATCHING.md` (raster direction mixed continuously between x and y,
-    contour-parallel paths where the surface is steep, plane offsets per path against seams, lag compensation,
-    ordering with the time model incl. Z; measured basis from T275) is approved; the implementation todos are
-    added.
+  - Note: contour-following paths for the tops were brought forward (T281, `Z_FOLLOWING_SLICING.md` §6.6).
+  - Done when: `docs/design/PATH_OPTIMIZED_HATCHING.md` (plane offsets per path against seams, lag compensation,
+    ordering with the time model incl. Z, contour or mixed-direction paths for the planes if T275 shows a benefit;
+    measured basis from T275) is approved; the implementation todos are added.
 
 - [ ] T278: Statistics of the real DOE PNG in z-following mode (follow-up of T274) [phase: 13]
   - Priority: high
@@ -843,6 +844,8 @@ defaults; afterwards path-optimised hatching (T276). The existing modes of `Heig
 
 ## Done
 
+- [x] T281: Contour-following paths for the z-following tops (brought forward from T276, maintainer 2026-12-19) — 2026-12-19 — `slicer/contour_paths.walk_paths` visits every grid point of a surface sub-layer once (Warnsdorff walk along the border of the area still to write, Z ramps within `max_slope`, nearest-point jumps); `path_mode="contour"`; 500 µm synthetic DOE: tops 352 k → 101 k paths, jumps 336 → 26 s, whole print 56.5 → 51.5 min — commits: `755634e`, `26cba09`, `1f903ff`.
+- [x] T280: Correct the z-following layer model (maintainer correction 2026-12-19) — 2026-12-19 — planes k·Δ, tops in height steps `z_step` inside their layer, g only against one double exposure; each layer a bulk and a surface sub-layer; `bulk_hatch`; goldens re-recorded on purpose; design §3–§5, §9a — commits: `26cba09`, `1f903ff`, `3349d09`.
 - [x] T279: Count jumps in the z-following statistics (found during T274) — 2026-12-19 — every mode reports jumps and jump time per layer with the move model of `estimate_program_s` (checked layer by layer against it within 1e-9 s); `total_time_min`, and `time_ratio` on total times; synthetic 200 µm DOE: 13.8 → 9.95 min (band) — commits: `59b2f13`.
 - [x] T277: Build z-following paths from arrays (found during T274) — 2026-12-19 — whole layers at once (`zfollow.layer_paths`, batch Douglas–Peucker, vectorised serpentine, `IFOV_PolyLines.from_vertex_array`, blocks of lines below 1 GB); program text unchanged (two new z-following golden cases recorded with the new code pass with the old one); 800 × 800 px statistics 107 → 1.8 s; 2000 × 2000 px programs 33 s (uniform 85 s) — commits: `017e9b5`.
 - [x] T273: `HeightMap_IFOV(slicing_mode="z_following")` — 2026-12-19 — both methods (`band`, `surface`), `min_top_gap` required, layer kinds socket / bulk / surface with `bulk_power` / `power` and `surface_speed`, surface layers as 3D `IFOV_PolyLines`, `max_slope="auto"`, statistics with Z limit and uniform comparison, JSON round trip incl. old JSON, dry run on the dummy controller; existing modes and golden programs unchanged — commits: `f20e05f`.

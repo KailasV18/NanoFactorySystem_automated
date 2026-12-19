@@ -34,13 +34,18 @@ Layers (z relative to ``center.Z``)::
                 adaptive slicing: every distinct height of the map is hit exactly by a layer,
                 the gaps between them are filled with layers of at most dz (see _adaptive_levels)
                 z_levels: explicit layer heights above the socket (manual override)
-    z_following (T273, design docs/design/Z_FOLLOWING_SLICING.md): flat planes z_k = socket_height + k·p
-                with p = slice_size − min_top_gap, and one exposure at the top t = h − top_offset of every
-                column, so two exposures of a column are at most slice_size apart. A plane closer than
-                min_top_gap below a top is skipped. The tops are written as raster lines that follow the
-                surface in Z (IFOV_PolyLines with Z per vertex); "band" writes each top in the layer whose
-                band holds it, "surface" writes all tops in the last layer. Layer kinds: "socket", "bulk"
-                (flat, bulk_power) and "surface" (writes tops, power, surface_speed).
+    z_following (design docs/design/Z_FOLLOWING_SLICING.md): layers of slice_size Δ with flat planes
+                z_k = socket_height + k·Δ; every column is exposed in all planes up to its top and once at
+                its top t = h − top_offset (rounded to z_step), which lies 0 … Δ − z_step above the plane of
+                its layer. A top less than min_top_gap above that plane replaces it (no double exposure).
+                Each layer is a flat "bulk" sub-layer (bulk_power) followed by a "surface" sub-layer that
+                writes the tops with Z per vertex (IFOV_PolyLines; power, surface_speed); "band" writes each
+                top in its own layer, "surface" writes all tops after the last plane. Layer 0 is the socket
+                top (its plane is the socket's) or, without a socket, the bottom plane.
+
+                path_mode="contour" writes the tops of a sub-layer by a contour-following walk that visits
+                every grid point once (slicer/contour_paths.py) instead of raster lines; bulk_hatch sets the
+                line distance of the flat planes (with bulk_power: coarse, stronger bulk).
 
 Empty layers are skipped.
 """
@@ -64,6 +69,7 @@ log = logging.getLogger(__name__)
 HEIGHT_TOLERANCE_UM = 1e-6
 
 SLICING_MODES = ("uniform", "adaptive", "z_following")
+PATH_MODES = ("raster", "contour")
 
 # Pixels per block of raster lines in the z-following path builder (bounds the memory of large maps; T277)
 RASTER_BLOCK_PIXELS = 2_000_000
@@ -193,8 +199,22 @@ class HeightMap_IFOV(DrawableObject):
         ``"surface"`` (surface following): the last layer writes every top.
     min_top_gap : float, optional
         z-following, required: minimum top gap g in µm, 0 ≤ g < ``slice_size``.
-        High enough that the top exposure does not lengthen the voxel of the
-        plane below, low enough that the top stays connected to it.
+        Only prevents a double exposure: a top less than g above the plane of
+        its layer replaces that plane (the planes below are written).
+    z_step : float, optional
+        z-following: height step s in µm of the tops inside a layer
+        (``slice_size`` must be a whole multiple of it; 0.35 / 0.05 gives
+        7 levels per layer); None: tops at their exact height.
+    path_mode : {"raster", "contour"}
+        z-following: paths of the surface sub-layers. ``"raster"``: raster
+        lines that follow the tops in Z; ``"contour"``: a walk that visits
+        every grid point once, hugging the border of the area still to write
+        (contour-parallel, laser on along long paths, short jumps; steps
+        steeper than ``max_slope`` end a path).
+    bulk_hatch : float, optional
+        z-following: line distance in µm of the flat bulk planes; default
+        ``hatch_size``. A larger value with a higher ``bulk_power`` shortens
+        the bulk writing.
     top_offset : float
         z-following: the top exposure lies this far (µm) below the design height.
     bulk_power : float, optional
@@ -267,6 +287,9 @@ class HeightMap_IFOV(DrawableObject):
             slicing_mode: Optional[str] = None,
             z_method: str = "band",
             min_top_gap: Optional[float] = None,
+            z_step: Optional[float] = None,
+            path_mode: str = "raster",
+            bulk_hatch: Optional[float] = None,
             top_offset: float = 0.0,
             bulk_power: Optional[float] = None,
             surface_speed: Optional[float] = None,
@@ -320,6 +343,10 @@ class HeightMap_IFOV(DrawableObject):
                                  "top exposure from the plane below it")
             if z_levels is not None:
                 raise ValueError("z_levels cannot be combined with slicing_mode='z_following'")
+        if path_mode not in PATH_MODES:
+            raise ValueError(f"path_mode must be one of {PATH_MODES}, got {path_mode!r}")
+        if bulk_hatch is not None and not bulk_hatch > 0:
+            raise ValueError("bulk_hatch must be positive")
         if isinstance(max_slope, str) and max_slope != "auto":
             raise ValueError(f"max_slope must be 'auto', a number > 0 or None, got {max_slope!r}")
         if surface_speed is not None and not surface_speed > 0:
@@ -342,6 +369,9 @@ class HeightMap_IFOV(DrawableObject):
         self.z_levels = None if z_levels is None else [float(z) for z in z_levels]
         self.z_method = z_method
         self.min_top_gap = None if min_top_gap is None else float(min_top_gap)
+        self.z_step = None if z_step is None else float(z_step)
+        self.path_mode = path_mode
+        self.bulk_hatch = None if bulk_hatch is None else float(bulk_hatch)
         self.top_offset = float(top_offset)
         self.bulk_power = bulk_power
         self.surface_speed = surface_speed
@@ -444,7 +474,7 @@ class HeightMap_IFOV(DrawableObject):
         speed = writing_speed_mm_s or ifov_writing_speed_mm_s(self.objective)
         max_slope = IFOV_Z_SPEED_MM_S / speed if self.max_slope == "auto" else self.max_slope
         return _zfollow().ZFollowParameters(
-            slice_um=self.slice_size, min_top_gap_um=self.min_top_gap, method=self.z_method,
+            slice_um=self.slice_size, min_top_gap_um=self.min_top_gap, z_step_um=self.z_step, method=self.z_method,
             top_offset_um=self.top_offset, z_tolerance_um=self.z_tolerance, max_slope=max_slope,
             steep_mode=self.steep_mode, low_columns=self.low_columns)
 
@@ -486,13 +516,13 @@ class HeightMap_IFOV(DrawableObject):
         into the fewest equal steps of at most ``slice_size``. Example with
         ``slice_size=0.2`` and heights {0.25, 0.5}: layers at 0.125, 0.25,
         0.375, 0.5 instead of 0.2, 0.4, (0.6).
-        z-following: the planes k·p, k = 1 … K (the tops lie between them).
+        z-following: the planes k·Δ, k = 1 … K − 1 (the tops lie above them).
         """
 
         if self.is_z_following:
             zf, top = _zfollow(), self.top_heights()
             params = self.zfollow_parameters()
-            return [k * params.pitch_um for k in range(1, zf.layer_count(top, params) + 1)]
+            return [k * params.pitch_um for k in range(1, zf.layer_count(top, params))]
         if self.z_levels is not None:
             return sorted(z for z in self.z_levels if z > 0)
         if self.adaptive_slicing:
@@ -541,19 +571,16 @@ class HeightMap_IFOV(DrawableObject):
         params = self.zfollow_parameters()
         n_layers = zf.layer_count(top, params)
         layers = []
-        if self.socket_height == 0 and n_layers:
-            # Without a socket every printed column starts with a flat bottom layer at z = 0 (as uniform slicing),
-            # except columns lower than g (low_columns="print"): their top is their only exposure (Z5b)
-            bottom = np.isfinite(top) & (np.nan_to_num(top) >= self.min_top_gap - 1e-9)
-            layers.append(("bulk", 0.0, bottom, 0))
-        for k in range(1, n_layers + 1):
+        for k in range(n_layers):
             exposure = zf.layer_exposure(top, k, params, n_layers)
-            kind = "surface" if exposure.is_surface else "bulk"
-            layers.append((kind, self.socket_height + exposure.plane_um, exposure.mask, k))
+            z = self.socket_height + exposure.plane_um
+            if k > 0 or self.socket_height == 0:  # the plane of layer 0 is the socket top
+                layers.append(("bulk", z, exposure.plane, k))
+            layers.append(("surface", z, exposure.tops, k))
         return layers
 
     def layer_exposure(self, k: int):
-        """ z-following: exposure heights of layer k (1 … K) above the socket in µm, see
+        """ z-following: exposures of layer k (0 … K − 1) above the socket in µm, see
         :func:`nanofactorysystem.aerobasic.slicer.zfollow.layer_exposure`. """
 
         return _zfollow().layer_exposure(self.top_heights(), k, self.zfollow_parameters())
@@ -633,7 +660,7 @@ class HeightMap_IFOV(DrawableObject):
         Parameters
         ----------
         z_um : np.ndarray
-            Exposure height per pixel (NaN = not exposed), e.g. ``layer_exposure(k).z_um``.
+            Exposure height per pixel (NaN = not exposed), e.g. ``layer_exposure(k).top_um``.
         direction : HatchingDirection
             As in :meth:`raster_segments`; positions, sampling, ``origin`` and ``serpentine`` are the same.
         params : ZFollowParameters
@@ -720,7 +747,44 @@ class HeightMap_IFOV(DrawableObject):
         return vertices, offsets
 
     def _layer_hatch(self, kind: str) -> Optional[float]:
-        return self.socket_hatch_size if kind == "socket" and self.socket_hatch_size is not None else None
+        if kind == "socket" and self.socket_hatch_size is not None:
+            return self.socket_hatch_size
+        if kind == "bulk" and self.bulk_hatch is not None:
+            return self.bulk_hatch
+        return None
+
+    def contour_layer_vertices(self, z_um: np.ndarray, params, hatch_size: Optional[float] = None,
+                               z_reference: float = 0.0) -> tuple[np.ndarray, np.ndarray]:
+        """ All paths of one z-following sub-layer as a contour-following walk (``path_mode="contour"``).
+
+        The map is sampled on a grid of the hatch distance (the pixel grid without ``hatch_size``); every grid
+        point with a finite height is visited once, see :func:`nanofactorysystem.aerobasic.slicer.contour_paths.walk_paths`.
+
+        Returns
+        -------
+        (np.ndarray, np.ndarray)
+            (N, 3) vertices [x, y, z − z_reference] in µm relative to the structure center and the path offsets.
+        """
+
+        from nanofactorysystem.aerobasic.slicer.contour_paths import walk_paths
+
+        px, py = self.pixel_pitch
+        hatch = hatch_size if hatch_size is not None else self.hatch_size
+        u = self._hatch_positions(self.width, px, hatch) + self.width / 2
+        v = self._hatch_positions(self.length, py, hatch) + self.length / 2
+        cols = np.clip(np.floor(u / px).astype(int), 0, self.n_cols - 1)
+        rows = np.clip(np.floor(v / py).astype(int), 0, self.n_rows - 1)
+        grid = np.asarray(z_um, dtype=float)[np.ix_(rows, cols)]
+        pitch_uv = (self.width / len(u), self.length / len(v))
+        result = walk_paths(grid, pitch_uv, params.max_slope, start_uv=(self.width / 2, self.length / 2))
+        vertices = np.empty_like(result.vertices)
+        vertices[:, 0] = result.vertices[:, 0] - self.width / 2
+        if self.origin == "upper":  # row 0 at +y
+            vertices[:, 1] = self.length / 2 - result.vertices[:, 1]
+        else:
+            vertices[:, 1] = result.vertices[:, 1] - self.length / 2
+        vertices[:, 2] = result.vertices[:, 2] - z_reference
+        return vertices, result.offsets
 
     def layer_power(self, kind: str) -> Optional[float]:
         """ Laser power in mW of a layer kind: ``bulk_power`` for socket and bulk layers (if set), else ``power``. """
@@ -752,8 +816,12 @@ class HeightMap_IFOV(DrawableObject):
             if kind == "surface":
                 exposure = self.layer_exposure(k)
                 params = self.zfollow_parameters(self.layer_speed(kind))
-                paths = self.raster_layer_vertices(exposure.z_um, direction, params, hatch,
-                                                   z_reference=exposure.plane_um)
+                if self.path_mode == "contour":
+                    paths = self.contour_layer_vertices(exposure.top_um, params, hatch,
+                                                        z_reference=exposure.plane_um)
+                else:
+                    paths = self.raster_layer_vertices(exposure.top_um, direction, params, hatch,
+                                                       z_reference=exposure.plane_um)
                 yield index, kind, z, direction, None, paths
             else:
                 yield index, kind, z, direction, self.raster_segments(mask, direction, hatch), None
@@ -761,6 +829,8 @@ class HeightMap_IFOV(DrawableObject):
     def iterate_layers(self, coordinate_system: CoordinateSystem) -> Iterator[IFOV_AeroBasicProgram]:
         for index, kind, z, direction, segments, paths in self._layer_geometry():
             reference = Point3D(self.center.X, self.center.Y, self.center.Z + z)
+            contour = paths is not None and self.path_mode == "contour"
+            pattern = "contour-following" if contour else f"hatching {direction.name}"
             if paths is None:
                 if not segments:
                     continue
@@ -777,7 +847,7 @@ class HeightMap_IFOV(DrawableObject):
                 content = f"{len(offsets) - 1} paths, {len(vertices)} vertices"
             for program in drawing.iterate_layers(coordinate_system, objective=self.objective):
                 program.lines.insert(0, f"' HeightMap_IFOV layer {index} ({kind}), z = {z:.4f} um, "
-                                        f"{content}, hatching {direction.name}")
+                                        f"{content}, {pattern}")
                 yield program
 
     # ------------------------------------------------------------------ information
@@ -908,6 +978,9 @@ class HeightMap_IFOV(DrawableObject):
             "slicing_mode": self.slicing_mode,
             "z_method": self.z_method,
             "min_top_gap": self.min_top_gap,
+            "z_step": self.z_step,
+            "path_mode": self.path_mode,
+            "bulk_hatch": self.bulk_hatch,
             "top_offset": self.top_offset,
             "bulk_power": self.bulk_power,
             "surface_speed": self.surface_speed,

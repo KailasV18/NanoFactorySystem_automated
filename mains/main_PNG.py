@@ -82,22 +82,27 @@ ADAPTIVE_SLICING = (
     False  # True: every distinct height of the image is hit exactly (multi-level DOEs)
 )
 SLICING_MODE: Optional[str] = None
-# None: "adaptive" if ADAPTIVE_SLICING else "uniform". "z_following" (T273, docs/design/Z_FOLLOWING_SLICING.md):
-# flat planes plus one exposure at the top of every pixel, written by lines that follow the surface in Z.
+# None: "adaptive" if ADAPTIVE_SLICING else "uniform". "z_following" (docs/design/Z_FOLLOWING_SLICING.md):
+# layers of Z_FOLLOWING_SLICE_UM; every pixel is exposed in all planes below its top and once at its top, which
+# lies in Z_STEP_UM steps 0 … Z_FOLLOWING_SLICE_UM − Z_STEP_UM above the plane of its layer (Z follows the surface).
 # Switching to it needs only this line; the values below apply then. SLICE_UM is then not used for the
 # structure: the preview compares the time with uniform slicing at SLICE_UM.
-Z_FOLLOWING_SLICE_UM = 0.35  # slicing distance: largest unexposed height between two exposures of a pixel
+Z_FOLLOWING_SLICE_UM = 0.35  # slicing distance: distance of the planes (a 3.5 µm structure has 10 layers)
+Z_STEP_UM = 0.05  # height step of the tops inside a layer (0.35 / 0.05: 7 levels); None: exact heights
 Z_METHOD = "band"  # "band": a layer writes the tops inside its band; "surface": the last layer writes every top
 MIN_TOP_GAP_UM = 0.1
-# Minimum distance of the top exposure from the plane below it: high enough that the extra exposure does not
-# lengthen the voxel, low enough that the top stays connected to the layer below. Planes are
-# Z_FOLLOWING_SLICE_UM - MIN_TOP_GAP_UM apart.
+# Only against double exposure: a top less than this above the plane of its layer replaces that one plane
+# (e.g. top 0.40 µm: the plane 0.35 is skipped for this pixel, 0 and the planes below stay).
 TOP_OFFSET_UM = 0.0  # the top exposure lies this far below the design height
 BULK_POWER_MW: Optional[float] = None  # socket and flat bulk layers; None: POWER_MW (surface layers use POWER_MW)
 SURFACE_SPEED_MM_S: Optional[float] = None  # writing speed of the surface layers; None: the objective speed
 Z_TOLERANCE_UM = 0.005  # largest height error of a simplified path (fewer program lines)
 MAX_SLOPE = "auto"  # dz/ds above which STEEP_MODE applies; "auto": Z speed / writing speed; None: always ramp
 STEEP_MODE = "split"  # above MAX_SLOPE: "split" (Z moves with the laser off) or "hold" (galvo waits, laser on)
+PATH_MODE = "contour"
+# Paths of the tops: "contour" = a walk that writes every pixel once along the contours (laser on for long paths,
+# short jumps); "raster" = raster lines that follow the tops in Z
+BULK_HATCH_UM: Optional[float] = None  # line distance of the flat planes; None: HATCH_UM (larger + BULK_POWER_MW)
 LOW_COLUMNS = "print"  # pixels lower than MIN_TOP_GAP_UM: "print" (one exposure at their height) or "skip"
 HATCHING_DIRECTION = HatchingDirection.X
 # Step direction of the raster lines (socket and structure): X = lines along y, stepped along x
@@ -173,6 +178,9 @@ def z_following_arguments() -> dict:
         slicing_mode="z_following",
         z_method=Z_METHOD,
         min_top_gap=MIN_TOP_GAP_UM,
+        z_step=Z_STEP_UM,
+        path_mode=PATH_MODE,
+        bulk_hatch=BULK_HATCH_UM,
         top_offset=TOP_OFFSET_UM,
         bulk_power=BULK_POWER_MW,
         surface_speed=SURFACE_SPEED_MM_S,

@@ -1,95 +1,124 @@
-"""Z-following slicing core (T271, design docs/design/Z_FOLLOWING_SLICING.md §3, §6, §9).
+"""Z-following slicing core (design docs/design/Z_FOLLOWING_SLICING.md §3, §6, §9).
 
-Tolerances: heights are compared within 1e-9 µm (exact arithmetic of k·p), simplified paths within
-``z_tolerance_um`` + 1e-12.
+Tolerances: heights are compared within 1e-9 µm (floating point of k·Δ and of the height step), simplified paths
+within ``z_tolerance_um`` + 1e-12.
 """
 import numpy as np
 import pytest
 
-from nanofactorysystem.aerobasic.slicer.zfollow import (ZFollowParameters, exposure_stack, expected_height_after,
+from nanofactorysystem.aerobasic.slicer.zfollow import (ZFollowParameters, column_exposures, expected_height_after,
                                                          finishing_layer, layer_count, layer_exposure, line_paths,
-                                                         simplify_path, top_heights)
+                                                         plane_skipped, simplify_path, top_heights)
 
-EXAMPLE_T = np.array([0.08, 0.30, 0.58, 0.62, 1.00])
+# heights of the design example (§3.4): Δ = 0.35, g = 0.1, s = 0.05
+EXAMPLE_H = np.array([0.04, 0.30, 0.38, 0.62, 1.00, 0.70])
 NAN = np.nan
 
 
 def _params(**kw):
     kw.setdefault("slice_um", 0.35)
     kw.setdefault("min_top_gap_um", 0.10)
-    kw.setdefault("low_columns", "skip")  # the design example (§3) skips columns lower than g
+    kw.setdefault("z_step_um", 0.05)
     return ZFollowParameters(**kw)
 
 
-@pytest.mark.parametrize("method, expected", [
-    ("band", [[NAN, 0.30, 0.25, 0.25, 0.25],
-              [NAN, NAN, 0.58, 0.50, 0.50],
-              [NAN, NAN, NAN, 0.62, 0.75],
-              [NAN, NAN, NAN, NAN, 1.00]]),
-    ("surface", [[NAN, NAN, 0.25, 0.25, 0.25],
-                 [NAN, NAN, NAN, 0.50, 0.50],
-                 [NAN, NAN, NAN, NAN, 0.75],
-                 [NAN, 0.30, 0.58, 0.62, 1.00]]),
-])
-def test_design_example(method, expected):
-    params = _params(method=method)
-    top = top_heights(EXAMPLE_T, params)
-    assert np.isnan(top[0])
-    assert layer_count(top, params) == 4
-    np.testing.assert_allclose(exposure_stack(top, params), expected, atol=1e-9)
-    assert list(finishing_layer(top, params)) == [0, 1, 2, 3, 4]
+def _layers(top, params):
+    n = layer_count(top, params)
+    return [layer_exposure(top, k, params, n) for k in range(n)]
 
 
-def test_layer_kinds_of_the_example():
-    band, surface = _params(method="band"), _params(method="surface")
-    top = top_heights(EXAMPLE_T, band)
-    assert [layer_exposure(top, k, band).is_surface for k in range(1, 5)] == [True, True, True, True]
-    assert [layer_exposure(top, k, surface).is_surface for k in range(1, 5)] == [False, False, False, True]
-    assert layer_exposure(top, 2, band).plane_um == pytest.approx(0.5)
+def test_design_example_band():
+    params = _params()
+    top = top_heights(EXAMPLE_H, params)
+    np.testing.assert_allclose(top, [0.05, 0.30, 0.40, 0.60, 1.00, 0.70], atol=1e-9)
+    assert list(finishing_layer(top, params)) == [0, 0, 1, 1, 2, 2]
+    assert list(plane_skipped(top, params)) == [True, False, True, False, False, False]
+    layers = _layers(top, params)
+    assert len(layers) == 3
+    assert [layer.plane_um for layer in layers] == pytest.approx([0.0, 0.35, 0.70])
+    assert [layer.plane.astype(int).tolist() for layer in layers] == [[0, 1, 1, 1, 1, 1],
+                                                                      [0, 0, 0, 1, 1, 1],
+                                                                      [0, 0, 0, 0, 1, 1]]
+    np.testing.assert_allclose(layers[0].top_um, [0.05, 0.30, NAN, NAN, NAN, NAN], atol=1e-9)
+    np.testing.assert_allclose(layers[1].top_um, [NAN, NAN, 0.40, 0.60, NAN, NAN], atol=1e-9)
+    np.testing.assert_allclose(layers[2].top_um, [NAN, NAN, NAN, NAN, 1.00, NAN], atol=1e-9)
 
 
-def _columns(stack):
-    """ Finite exposures per column in layer order. """
+def test_design_example_columns():
+    params = _params()
+    top = top_heights(EXAMPLE_H, params)
+    expected = [[0.05], [0.0, 0.30], [0.0, 0.40], [0.0, 0.35, 0.60], [0.0, 0.35, 0.70, 1.00], [0.0, 0.35, 0.70]]
+    for t, heights in zip(top, expected):
+        assert column_exposures(t, params) == pytest.approx(heights)
 
-    return [column[np.isfinite(column)] for column in stack.reshape(stack.shape[0], -1).T]
+
+def test_design_example_surface_writes_all_tops_in_the_last_layer():
+    params = _params(method="surface")
+    top = top_heights(EXAMPLE_H, params)
+    layers = _layers(top, params)
+    assert [layer.is_surface for layer in layers] == [False, False, True]
+    np.testing.assert_allclose(layers[2].top_um, [0.05, 0.30, 0.40, 0.60, 1.00, NAN], atol=1e-9)
+    band = _layers(top, _params())
+    for surface_layer, band_layer in zip(layers, band):
+        assert (surface_layer.plane == band_layer.plane).all()
 
 
-@pytest.mark.parametrize("slice_um, gap_um", [(0.2, 0.0), (0.35, 0.05), (0.35, 0.10), (0.5, 0.2)])
+def test_a_structure_of_3_5_um_has_ten_layers_above_the_socket():
+    params = _params()
+    top = top_heights(np.array([3.5, 3.2]), params)
+    layers = _layers(top, params)
+    assert len(layers) == 11  # layer 0 is the socket top, then 0.35 … 3.50
+    assert layers[-1].plane_um == pytest.approx(3.5)
+    assert layers[-2].top_um[1] == pytest.approx(3.2)  # 3.15 + 0.05: the plane 3.15 is skipped for it
+    assert not layers[-2].plane[1] and layers[-3].plane[1]
+
+
+def _exposures_from_layers(layers, shape):
+    columns = [[] for _ in range(int(np.prod(shape)))]
+    for layer in layers:
+        for index in np.flatnonzero(layer.plane.ravel()):
+            columns[index].append(layer.plane_um)
+        for index in np.flatnonzero(layer.tops.ravel()):
+            columns[index].append(float(layer.top_um.ravel()[index]))
+    return [sorted(column) for column in columns]
+
+
+@pytest.mark.parametrize("slice_um, gap_um, step_um", [(0.2, 0.0, None), (0.35, 0.05, 0.05), (0.35, 0.10, 0.05),
+                                                       (0.35, 0.10, None), (0.5, 0.2, 0.1)])
 @pytest.mark.parametrize("low_columns", ["print", "skip"])
-def test_invariants_on_random_maps(slice_um, gap_um, low_columns):
+def test_invariants_on_random_maps(slice_um, gap_um, step_um, low_columns):
     rng = np.random.default_rng(1234)
     heights = rng.uniform(0, 2.0, size=(20, 30))
     heights[rng.random(heights.shape) < 0.1] = 0.0  # socket only
-    stacks = {}
+    per_method = {}
     for method in ("band", "surface"):
-        params = ZFollowParameters(slice_um, gap_um, method=method, low_columns=low_columns)
+        params = ZFollowParameters(slice_um, gap_um, z_step_um=step_um, method=method, low_columns=low_columns)
         top = top_heights(heights, params)
-        t_max = np.nanmax(top)
-        n_layers = layer_count(top, params)
-        assert n_layers == int(np.floor((t_max - gap_um) / params.pitch_um + 1e-9)) + 1
-        stack = exposure_stack(top, params)
-        stacks[method] = stack
-        for t, exposures in zip(top.ravel(), _columns(stack)):
+        layers = _layers(top, params)
+        assert len(layers) == int(np.floor(np.nanmax(top) / slice_um + 1e-9)) + 1
+        columns = _exposures_from_layers(layers, heights.shape)
+        per_method[method] = columns
+        for t, exposures in zip(top.ravel(), columns):
+            assert exposures == pytest.approx(column_exposures(t, params), abs=1e-12)
             if np.isnan(t):
-                assert exposures.size == 0
+                assert exposures == []
                 continue
             assert exposures[-1] == pytest.approx(t, abs=1e-12)
-            if t < gap_um:  # only with "print": one exposure at the top, closer than g to the socket top
-                assert low_columns == "print" and exposures.size == 1
+            if step_um is not None:
+                assert t / step_um == pytest.approx(round(t / step_um), abs=1e-6)
+            if t < gap_um:  # only with "print": one exposure at the top
+                assert low_columns == "print" and len(exposures) == 1
                 continue
-            steps = np.diff(np.concatenate(([0.0], exposures)))
-            assert np.all(steps <= slice_um + 1e-9)
-            assert steps[-1] >= gap_um - 1e-9
-            assert np.allclose(steps[:-1], params.pitch_um, atol=1e-9)
+            steps = np.diff(exposures)
+            assert np.all(steps >= gap_um - 1e-9)                 # no double exposure closer than g
+            assert np.all(steps < slice_um + gap_um + 1e-9)       # at most one plane skipped
         if method == "band":
-            for k, layer in enumerate(stack, start=1):
-                exposed = layer[np.isfinite(layer)]
-                # layer 1 also writes the low tops (0 < t < g) with "print": its range stays below Δ
-                bound = slice_um if (k == 1 and low_columns == "print") else max(params.pitch_um, gap_um)
-                if exposed.size:
-                    assert np.ptp(exposed) < bound + 1e-9
-    for band, surface in zip(_columns(stacks["band"]), _columns(stacks["surface"])):
-        np.testing.assert_allclose(np.sort(band), np.sort(surface), atol=1e-12)
+            for layer in layers:
+                tops = layer.top_um[layer.tops]
+                if tops.size:  # Z moves at most Δ − s above the plane of the layer
+                    assert tops.min() >= layer.plane_um - 1e-9
+                    assert tops.max() <= layer.plane_um + slice_um - (step_um or 0.0) + 1e-9
+    assert per_method["band"] == per_method["surface"]
 
 
 def test_low_columns_default_is_print():
@@ -100,23 +129,22 @@ def test_low_columns_default_is_print():
     np.testing.assert_allclose(top_heights(np.array([0.0, 0.05, 0.4]), params), [NAN, 0.05, 0.4])
 
 
-def test_low_columns_and_top_offset():
-    heights = np.array([0.0, 0.05, 0.4])
-    skip = _params()
-    assert np.isnan(top_heights(heights, skip)[:2]).all()
-    printed = _params(low_columns="print")
-    top = top_heights(heights, printed)
-    np.testing.assert_allclose(exposure_stack(top, printed)[0], [NAN, 0.05, 0.25])
-    offset = _params(top_offset_um=0.1)
-    np.testing.assert_allclose(top_heights(heights, offset), [NAN, NAN, 0.3])
+def test_low_columns_skip_rounding_and_top_offset():
+    heights = np.array([0.0, 0.05, 0.4, 0.024, 0.36])
+    np.testing.assert_allclose(top_heights(heights, _params(low_columns="skip")), [NAN, NAN, 0.4, NAN, 0.35])
+    np.testing.assert_allclose(top_heights(heights, _params()), [NAN, 0.05, 0.4, NAN, 0.35])
+    np.testing.assert_allclose(top_heights(heights, _params(top_offset_um=0.1, z_step_um=None)),
+                               [NAN, NAN, 0.3, NAN, 0.26])
 
 
 def test_expected_height_after():
     params = _params()
-    top = top_heights(EXAMPLE_T, params)
-    np.testing.assert_allclose(expected_height_after(top, 0, params), 0.0)
-    np.testing.assert_allclose(expected_height_after(top, 2, params), [0.0, 0.30, 0.58, 0.50, 0.50])
-    np.testing.assert_allclose(expected_height_after(top, 4, params), [0.0, 0.30, 0.58, 0.62, 1.00])
+    top = top_heights(EXAMPLE_H, params)
+    np.testing.assert_allclose(expected_height_after(top, 0, params), [0.05, 0.30, 0.0, 0.0, 0.0, 0.0], atol=1e-9)
+    np.testing.assert_allclose(expected_height_after(top, 1, params), [0.05, 0.30, 0.40, 0.60, 0.35, 0.35],
+                               atol=1e-9)
+    np.testing.assert_allclose(expected_height_after(top, 2, params), [0.05, 0.30, 0.40, 0.60, 1.00, 0.70],
+                               atol=1e-9)
 
 
 def test_invalid_parameters():
@@ -128,8 +156,11 @@ def test_invalid_parameters():
         ZFollowParameters(0.35, 0.1, steep_mode="wait")
     with pytest.raises(ValueError):
         ZFollowParameters(0.35, 0.1, max_slope=0)
+    with pytest.raises(ValueError, match="multiple"):
+        ZFollowParameters(0.35, 0.1, z_step_um=0.04)
     with pytest.raises(ValueError):
-        layer_exposure(top_heights(EXAMPLE_T, _params()), 5, _params())
+        layer_exposure(top_heights(EXAMPLE_H, _params()), 3, _params())
+    assert _params().levels_per_layer == 7
 
 
 # ------------------------------------------------------------------------------------------------ paths

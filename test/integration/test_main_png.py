@@ -133,6 +133,7 @@ def test_z_following_settings(main_png, monkeypatch):
     assert stats["surface_layers"] >= 1
     assert stats["uniform_comparison"]["slice_size_um"] == main_png.SLICE_UM
     assert height_map.low_columns == "print"  # decision Z5b
+    assert (height_map.z_step, height_map.path_mode, height_map.bulk_hatch) == (0.05, "contour", None)
 
 
 def test_default_settings_keep_the_old_modes(main_png, monkeypatch):
