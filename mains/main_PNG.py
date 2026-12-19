@@ -81,6 +81,22 @@ SUBSTRATE_DEPTH_UM = 1.0  # the socket starts this far inside the substrate (adh
 ADAPTIVE_SLICING = (
     False  # True: every distinct height of the image is hit exactly (multi-level DOEs)
 )
+SLICING_MODE: Optional[str] = None
+# None: "adaptive" if ADAPTIVE_SLICING else "uniform". "z_following" (T273, docs/design/Z_FOLLOWING_SLICING.md):
+# flat planes plus one exposure at the top of every pixel, written by lines that follow the surface in Z.
+# SLICE_UM is then the slicing distance (largest unexposed height in a column, e.g. 0.35), and the values
+# below apply.
+Z_METHOD = "band"  # "band": a layer writes the tops inside its band; "surface": the last layer writes every top
+MIN_TOP_GAP_UM = 0.1
+# Minimum distance of the top exposure from the plane below it: high enough that the extra exposure does not
+# lengthen the voxel, low enough that the top stays connected to the layer below. Planes are SLICE_UM - this apart.
+TOP_OFFSET_UM = 0.0  # the top exposure lies this far below the design height
+BULK_POWER_MW: Optional[float] = None  # socket and flat bulk layers; None: POWER_MW (surface layers use POWER_MW)
+SURFACE_SPEED_MM_S: Optional[float] = None  # writing speed of the surface layers; None: the objective speed
+Z_TOLERANCE_UM = 0.005  # largest height error of a simplified path (fewer program lines)
+MAX_SLOPE = "auto"  # dz/ds above which STEEP_MODE applies; "auto": Z speed / writing speed; None: always ramp
+STEEP_MODE = "split"  # above MAX_SLOPE: "split" (Z moves with the laser off) or "hold" (galvo waits, laser on)
+LOW_COLUMNS = "skip"  # pixels lower than MIN_TOP_GAP_UM: "skip" (not printed) or "print"
 HATCHING_DIRECTION = HatchingDirection.X
 # Step direction of the raster lines (socket and structure): X = lines along y, stepped along x
 # (the fast exposure moves run on y, x only steps by the line distance); Y = lines along x,
@@ -135,11 +151,33 @@ def structure() -> HeightMap_IFOV:
         hatch_size=HATCH_UM,
         socket_slice_size=SOCKET_SLICE_UM,
         socket_hatch_size=SOCKET_HATCH_UM,
-        adaptive_slicing=ADAPTIVE_SLICING,
+        adaptive_slicing=ADAPTIVE_SLICING and SLICING_MODE in (None, "adaptive"),
         power=POWER_MW,
         objective=settings.OBJECTIVE,
         hatching_direction=HATCHING_DIRECTION,
         alternating_hatch=ALTERNATING_HATCH,
+        **z_following_arguments(),
+    )
+
+
+def z_following_arguments() -> dict:
+    """The z-following settings for ``HeightMap_IFOV`` (empty unless ``SLICING_MODE == "z_following"``)."""
+
+    if SLICING_MODE is None:
+        return {}
+    if SLICING_MODE != "z_following":
+        return {"slicing_mode": SLICING_MODE}
+    return dict(
+        slicing_mode="z_following",
+        z_method=Z_METHOD,
+        min_top_gap=MIN_TOP_GAP_UM,
+        top_offset=TOP_OFFSET_UM,
+        bulk_power=BULK_POWER_MW,
+        surface_speed=SURFACE_SPEED_MM_S,
+        z_tolerance=Z_TOLERANCE_UM,
+        max_slope=MAX_SLOPE,
+        steep_mode=STEEP_MODE,
+        low_columns=LOW_COLUMNS,
     )
 
 
@@ -230,11 +268,23 @@ def preview(height_map: HeightMap_IFOV, show: bool = True) -> dict:
         f"(max {stats['max_lines_per_layer']} per layer), {stats['length_mm'] / 1000:.2f} m, "
         f"about {stats['writing_time_min']:.0f} min writing (without jumps and layer overhead)"
     )
+    if height_map.is_z_following:
+        comparison = stats.get("uniform_comparison")
+        print(
+            f"z-following ({height_map.z_method}): {stats['surface_layers']} surface layers, "
+            f"{stats['vertices']} path vertices (≈ program lines)"
+            + (
+                f"; uniform slicing at {comparison['slice_size_um']} µm: {comparison['layers']} layers, "
+                f"{comparison['writing_time_min']:.0f} min (z-following needs {comparison['time_ratio']:.0%})"
+                if comparison
+                else ""
+            )
+        )
     if show:
         import matplotlib.pyplot as plt
 
         structure_layers = [
-            (z, mask) for kind, z, mask in height_map.layers() if kind == "structure"
+            (z, mask) for kind, z, mask in height_map.layers() if kind != "socket"
         ]
         picks = structure_layers[:: max(1, len(structure_layers) // 3)][:3]
         extent = [-width / 2, width / 2, -length / 2, length / 2]

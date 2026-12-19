@@ -38,6 +38,7 @@ The blocks are in the recommended order.
 | [L10](#l10--golden-print-gp-01-m1) | Golden Print GP-01, capture protocols (T216, T217) | waits for L5 (print parameters) | 1.5 days + confocal / SEM | ⚠ | golden base in all repos |
 | [L11](#l11--operator-mail-t206) | Operator mail on error / end (T206) | waits for the mail server data (decision T206-a, IT) | 30 min | ⚠ short print | – |
 | [L12](#l12--lab-day-program-types-t167) | Lab day: arcs, speed series, `LASEROVERRIDE`, `VELOCITY ON/OFF`, `power_map`, `voxel_material` (T167) | waits: script not written (needs the A3200 help answers of `LAB_DAY_T167.md` §3 and L4) | 1 day | ⚠ | T167, T69 |
+| [L13](#l13--z-following-slicing-lz-1-lz-2-t270) | z-following slicing: do A + B + Z paths run (LZ-1), how well does Z follow (LZ-2, Digital Scope) | ready | 1–1.5 h | no laser (override OFF) | LZ-3 print (T275), `max_slope` / `surface_speed` defaults |
 | [A](#a--alongside-normal-prints) | Observations during normal prints | always | 5 min each | – | T171, T176, T205, T256 |
 | DHM-PC | Visits DP1 / DP2 | DP1 waits for an appointment; DP2 waits for DL-H2 | ½–1 day each | DHM laser | DHM service |
 | EX | Viewer EXEs on a PC without Python | ready | 1 h | – | L15, MI-95 |
@@ -353,6 +354,36 @@ in IFOV, arc speed, `LASEROVERRIDE`, blending in IFOV), which you can look up at
 Claude then writes `lab_checks/program_types_check.py` and the steps. Content: CW / CCW arcs (radius 2 / 5 / 20 µm),
 speed series 0.1–5 mm/s on fine structures, `LASEROVERRIDE` timing at line ends, `VELOCITY ON` / `OFF` at corners,
 plus the open feature items `power_map` and `voxel_material` (size against the design in SEM / DHM).
+
+### L13 — z-following slicing, LZ-1 / LZ-2 (T270)
+
+**Goal:** before the first z-following print (LZ-3, T275), check without laser that the controller runs paths that
+move A, B and Z together (LZ-1), and measure how well Z follows ramps and sines (LZ-2).
+**You need:** no substrate under the objective, or Z far away from it; laser shutter closed. Motion Composer with the
+Digital Scope. 63x (or pass `--objective "Zeiss 20x"`).
+**Design:** `docs/design/Z_FOLLOWING_SLICING.md` §8.
+
+**Steps:**
+1. Read the current position X, Y, Z (mm) in Motion Composer. Run the setup program of an IFOV experiment once (or any
+   IFOV print header), so that the IFOV configuration is loaded.
+2. `python -m lab_checks.z_follow_check --at X Y Z --dry-run`. It writes 15 programs and `manifest.json` into
+   `lab_checks/z_follow_runs/<timestamp>/` and prints lines, estimated time and Z range of each. Every program has
+   `GALVO LASEROVERRIDE A OFF` and no power statement; the script refuses anything else.
+3. **LZ-1.** On task 2, load and run `LZ1a_ifov_on.pgm`, then `LZ1b_ifov_off.pgm`, then `LZ1c_long_part1` … `part3`
+   one after the other. Note any load error, task error or axis fault.
+4. **LZ-2.** In the Digital Scope, record Z PositionCommand and PositionFeedback, A, B, X and Y PositionCommand
+   (1 kHz or faster, trigger on the program start). Run and record each `LZ2a_ramps_F*`, `LZ2b_sine_A*_F*` and
+   `LZ2c_hold_F*` program (`F5` = objective speed, `F1` = `--low-speed`). Export every recording (file name = program
+   name).
+
+**Pass if:**
+- LZ-1: every program loads and runs to `END PROGRAM` without an axis fault, with IFOV on and off; the parts of LZ1c
+  run one after another.
+- LZ-2: the recordings exist; the evaluation (amplitude ratio and lag per period, whether `ZF1` limits a coordinated
+  move, overshoot at the hold steps) is done by Claude and sets `max_slope` and `surface_speed`.
+
+**Send back:** the run folder (with `manifest.json` and `dry_run.json`), the scope exports and your notes (faults,
+noises, anything unusual).
 
 ---
 

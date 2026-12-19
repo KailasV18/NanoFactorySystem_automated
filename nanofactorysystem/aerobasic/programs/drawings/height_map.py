@@ -34,9 +34,17 @@ Layers (z relative to ``center.Z``)::
                 adaptive slicing: every distinct height of the map is hit exactly by a layer,
                 the gaps between them are filled with layers of at most dz (see _adaptive_levels)
                 z_levels: explicit layer heights above the socket (manual override)
+    z_following (T273, design docs/design/Z_FOLLOWING_SLICING.md): flat planes z_k = socket_height + k·p
+                with p = slice_size − min_top_gap, and one exposure at the top t = h − top_offset of every
+                column, so two exposures of a column are at most slice_size apart. A plane closer than
+                min_top_gap below a top is skipped. The tops are written as raster lines that follow the
+                surface in Z (IFOV_PolyLines with Z per vertex); "band" writes each top in the layer whose
+                band holds it, "surface" writes all tops in the last layer. Layer kinds: "socket", "bulk"
+                (flat, bulk_power) and "surface" (writes tops, power, surface_speed).
 
 Empty layers are skipped.
 """
+import copy
 import hashlib
 import logging
 import math
@@ -46,13 +54,26 @@ from typing import Any, Iterator, Optional, Sequence
 import numpy as np
 
 from nanofactorysystem.aerobasic.programs.drawings.base import DrawableObject, IFOV_AeroBasicProgram, encode_json_value
-from nanofactorysystem.aerobasic.programs.drawings.lines import HatchingDirection, IFOV_Lines, ifov_writing_speed_mm_s
+from nanofactorysystem.aerobasic.programs.drawings.lines import (IFOV_Z_SPEED_MM_S, HatchingDirection, IFOV_Lines,
+                                                                 IFOV_PolyLines, ifov_writing_speed_mm_s)
 from nanofactorysystem.devices.coordinate_system import CoordinateSystem, Point2D, Point3D
 
 log = logging.getLogger(__name__)
 
 # Tolerance in µm when heights are compared with layer heights
 HEIGHT_TOLERANCE_UM = 1e-6
+
+SLICING_MODES = ("uniform", "adaptive", "z_following")
+
+# Height difference of uniform slicing the z-following statistics compare with (design §5.2)
+COMPARE_SLICE_SIZE_UM = 0.1
+
+
+def _zfollow():
+    """ The z-following core, imported on first use (the slicer package loads trimesh and shapely). """
+
+    from nanofactorysystem.aerobasic.slicer import zfollow
+    return zfollow
 
 
 def read_height_png(path: str | Path, height_per_gray_value: float, *, gray_offset: int = 0,
@@ -120,7 +141,8 @@ class HeightMap_IFOV(DrawableObject):
     socket_height : float
         Height of the socket in µm (0: no socket).
     slice_size : float
-        Layer height in µm of the structure.
+        Layer height in µm of the structure; with ``slicing_mode="z_following"`` the slicing distance Δ, the
+        largest unexposed height between two exposures of a column.
     hatch_size : float, optional
         Distance between raster lines in µm. Default: the pixel pitch across
         the raster lines (py for lines along x, px for lines along y). Set it
@@ -130,7 +152,7 @@ class HeightMap_IFOV(DrawableObject):
         Writing velocity in mm/s, stored for the metadata. IFOV writes with
         the fixed speed of the objective (``IFOV_WRITING_SPEED_MM_S``).
     power : float, optional
-        Laser power in mW, set at the start of every layer program.
+        Laser power in mW, set at the start of every layer program (z-following: of the surface layers).
     objective : str
         Objective whose IFOV configuration the layer programs use.
     hatching_direction : HatchingDirection
@@ -142,9 +164,43 @@ class HeightMap_IFOV(DrawableObject):
         Write every other raster line backwards (shorter jumps).
     adaptive_slicing : bool
         Slice so that every distinct height of the map is reached exactly
-        (useful for multi-level DOEs); see :meth:`structure_levels`.
+        (useful for multi-level DOEs); see :meth:`structure_levels`. Same as
+        ``slicing_mode="adaptive"``.
     z_levels : sequence of float, optional
-        Explicit layer heights in µm above the socket; overrides the slicing.
+        Explicit layer heights in µm above the socket; overrides uniform and
+        adaptive slicing (not allowed with z-following).
+    slicing_mode : {"uniform", "adaptive", "z_following"}, optional
+        Default: ``"adaptive"`` if ``adaptive_slicing`` else ``"uniform"``.
+    z_method : {"band", "surface"}
+        z-following: the layer that writes the top of a column. ``"band"``
+        (slicing dependence): the layer whose band holds the top;
+        ``"surface"`` (surface following): the last layer writes every top.
+    min_top_gap : float, optional
+        z-following, required: minimum top gap g in µm, 0 ≤ g < ``slice_size``.
+        High enough that the top exposure does not lengthen the voxel of the
+        plane below, low enough that the top stays connected to it.
+    top_offset : float
+        z-following: the top exposure lies this far (µm) below the design height.
+    bulk_power : float, optional
+        Laser power in mW of the socket layers and of the z-following bulk
+        layers (planes only); default ``power``.
+    surface_speed : float, optional
+        z-following: writing speed in mm/s of the surface layers; default the
+        IFOV speed of the objective.
+    z_tolerance : float
+        z-following: largest vertical deviation in µm of a simplified path
+        from the exposure heights at the pixel centres.
+    max_slope : "auto", float or None
+        z-following: |dz/ds| above which ``steep_mode`` applies. ``"auto"``:
+        Z speed / writing speed of the layer, so the commanded Z speed stays
+        within ``ZF``; None: always ramp.
+    steep_mode : {"split", "hold"}
+        z-following, above ``max_slope``: end the path and move Z with the
+        laser off (``"split"``) or keep the galvo at the pixel edge while Z
+        moves with the laser on (``"hold"``).
+    low_columns : {"skip", "print"}
+        z-following: columns lower than ``min_top_gap`` are not printed
+        (``"skip"``) or written at their top in the first layer (``"print"``).
     socket_slice_size : float, optional
         Layer height of the socket; default ``slice_size``.
     socket_hatch_size : float, optional
@@ -191,6 +247,16 @@ class HeightMap_IFOV(DrawableObject):
             min_segment_length: float = 0.0,
             origin: str = "upper",
             max_levels: int = 256,
+            slicing_mode: Optional[str] = None,
+            z_method: str = "band",
+            min_top_gap: Optional[float] = None,
+            top_offset: float = 0.0,
+            bulk_power: Optional[float] = None,
+            surface_speed: Optional[float] = None,
+            z_tolerance: float = 0.005,
+            max_slope: float | str | None = "auto",
+            steep_mode: str = "split",
+            low_columns: str = "skip",
     ):
         super().__init__()
         self.png_path: Optional[Path] = None
@@ -225,6 +291,22 @@ class HeightMap_IFOV(DrawableObject):
             raise ValueError("socket_height must be ≥ 0")
         if origin not in ("upper", "lower"):
             raise ValueError("origin must be 'upper' or 'lower'")
+        if slicing_mode is None:
+            slicing_mode = "adaptive" if adaptive_slicing else "uniform"
+        elif slicing_mode not in SLICING_MODES:
+            raise ValueError(f"slicing_mode must be one of {SLICING_MODES}, got {slicing_mode!r}")
+        elif adaptive_slicing and slicing_mode != "adaptive":
+            raise ValueError(f"adaptive_slicing=True contradicts slicing_mode={slicing_mode!r}")
+        if slicing_mode == "z_following":
+            if min_top_gap is None:
+                raise ValueError("slicing_mode='z_following' needs min_top_gap (µm), the minimum distance of the "
+                                 "top exposure from the plane below it")
+            if z_levels is not None:
+                raise ValueError("z_levels cannot be combined with slicing_mode='z_following'")
+        if isinstance(max_slope, str) and max_slope != "auto":
+            raise ValueError(f"max_slope must be 'auto', a number > 0 or None, got {max_slope!r}")
+        if surface_speed is not None and not surface_speed > 0:
+            raise ValueError("surface_speed must be positive")
 
         self.center = center if isinstance(center, Point3D) else Point3D(center.X, center.Y, 0.0)
         self.height_map = height_map
@@ -238,8 +320,18 @@ class HeightMap_IFOV(DrawableObject):
         self.hatching_direction = hatching_direction
         self.alternating_hatch = alternating_hatch
         self.serpentine = serpentine
-        self.adaptive_slicing = adaptive_slicing
+        self.slicing_mode = slicing_mode
+        self.adaptive_slicing = slicing_mode == "adaptive"
         self.z_levels = None if z_levels is None else [float(z) for z in z_levels]
+        self.z_method = z_method
+        self.min_top_gap = None if min_top_gap is None else float(min_top_gap)
+        self.top_offset = float(top_offset)
+        self.bulk_power = bulk_power
+        self.surface_speed = surface_speed
+        self.z_tolerance = float(z_tolerance)
+        self.max_slope = max_slope
+        self.steep_mode = steep_mode
+        self.low_columns = low_columns
         self.socket_slice_size = socket_slice_size
         self.socket_hatch_size = socket_hatch_size
         self.min_segment_length = float(min_segment_length)
@@ -247,6 +339,10 @@ class HeightMap_IFOV(DrawableObject):
         self.max_levels = max_levels
 
         self._layers: Optional[list[tuple[str, float, np.ndarray]]] = None
+        self._layer_numbers: list[Optional[int]] = []  # z-following layer k per entry of _layers (None: socket)
+        self._top: Optional[np.ndarray] = None
+        if self.is_z_following:
+            self.zfollow_parameters()  # validates z_method, min_top_gap, z_tolerance, steep_mode, low_columns
 
     # ------------------------------------------------------------------ construction from a PNG
 
@@ -308,6 +404,40 @@ class HeightMap_IFOV(DrawableObject):
 
     # ------------------------------------------------------------------ slicing
 
+    @property
+    def is_z_following(self) -> bool:
+        return self.slicing_mode == "z_following"
+
+    def zfollow_parameters(self, writing_speed_mm_s: Optional[float] = None):
+        """ Parameters of the z-following core for a layer written at ``writing_speed_mm_s``.
+
+        Parameters
+        ----------
+        writing_speed_mm_s : float, optional
+            Writing speed of the layer; default the IFOV speed of the objective. Sets ``max_slope="auto"``
+            to Z speed / writing speed.
+
+        Returns
+        -------
+        nanofactorysystem.aerobasic.slicer.zfollow.ZFollowParameters
+        """
+
+        if not self.is_z_following:
+            raise ValueError(f"zfollow_parameters needs slicing_mode='z_following', not {self.slicing_mode!r}")
+        speed = writing_speed_mm_s or ifov_writing_speed_mm_s(self.objective)
+        max_slope = IFOV_Z_SPEED_MM_S / speed if self.max_slope == "auto" else self.max_slope
+        return _zfollow().ZFollowParameters(
+            slice_um=self.slice_size, min_top_gap_um=self.min_top_gap, method=self.z_method,
+            top_offset_um=self.top_offset, z_tolerance_um=self.z_tolerance, max_slope=max_slope,
+            steep_mode=self.steep_mode, low_columns=self.low_columns)
+
+    def top_heights(self) -> np.ndarray:
+        """ z-following: height of the top exposure per pixel above the socket in µm, NaN = not printed. """
+
+        if self._top is None:
+            self._top = _zfollow().top_heights(self.height_map, self.zfollow_parameters())
+        return self._top
+
     def socket_levels(self) -> list[float]:
         """ z of the socket layers relative to ``center.Z`` (empty without socket). """
 
@@ -339,8 +469,13 @@ class HeightMap_IFOV(DrawableObject):
         into the fewest equal steps of at most ``slice_size``. Example with
         ``slice_size=0.2`` and heights {0.25, 0.5}: layers at 0.125, 0.25,
         0.375, 0.5 instead of 0.2, 0.4, (0.6).
+        z-following: the planes k·p, k = 1 … K (the tops lie between them).
         """
 
+        if self.is_z_following:
+            zf, top = _zfollow(), self.top_heights()
+            params = self.zfollow_parameters()
+            return [k * params.pitch_um for k in range(1, zf.layer_count(top, params) + 1)]
         if self.z_levels is not None:
             return sorted(z for z in self.z_levels if z > 0)
         if self.adaptive_slicing:
@@ -358,22 +493,51 @@ class HeightMap_IFOV(DrawableObject):
         return h >= level - HEIGHT_TOLERANCE_UM
 
     def layers(self) -> list[tuple[str, float, np.ndarray]]:
-        """ All non-empty layers as ``(kind, z relative to center.Z, mask)``; kind is "socket" or "structure". """
+        """ All non-empty layers as ``(kind, z relative to center.Z, mask)``.
+
+        kind is "socket" or "structure"; with z-following "socket", "bulk" (flat) or "surface" (writes tops),
+        z is the plane of the layer and mask the pixels exposed in it.
+        """
 
         if self._layers is not None:
             return self._layers
-        layers = []
+        layers: list[tuple[str, float, np.ndarray, Optional[int]]] = []
         full = np.ones(self.height_map.shape, dtype=bool)
         for z in self.socket_levels():
-            layers.append(("socket", z, full))
-        levels = self.structure_levels()
-        if self.socket_height == 0 and levels:
-            # Without a socket every column starts with a bottom layer at z = 0 (as Rectangle3D)
-            layers.append(("structure", 0.0, self._structure_mask(0.0, bottom=True)))
-        for level in levels:
-            layers.append(("structure", self.socket_height + level, self._structure_mask(level)))
-        self._layers = [layer for layer in layers if layer[2].any()]
+            layers.append(("socket", z, full, None))
+        if self.is_z_following:
+            layers += self._z_following_layers()
+        else:
+            levels = self.structure_levels()
+            if self.socket_height == 0 and levels:
+                # Without a socket every column starts with a bottom layer at z = 0 (as Rectangle3D)
+                layers.append(("structure", 0.0, self._structure_mask(0.0, bottom=True), None))
+            for level in levels:
+                layers.append(("structure", self.socket_height + level, self._structure_mask(level), None))
+        kept = [layer for layer in layers if layer[2].any()]
+        self._layers = [layer[:3] for layer in kept]
+        self._layer_numbers = [layer[3] for layer in kept]
         return self._layers
+
+    def _z_following_layers(self) -> list[tuple[str, float, np.ndarray, Optional[int]]]:
+        zf, top = _zfollow(), self.top_heights()
+        params = self.zfollow_parameters()
+        n_layers = zf.layer_count(top, params)
+        layers = []
+        if self.socket_height == 0 and n_layers:
+            # Without a socket every printed column starts with a flat bottom layer at z = 0 (as uniform slicing)
+            layers.append(("bulk", 0.0, np.isfinite(top), 0))
+        for k in range(1, n_layers + 1):
+            exposure = zf.layer_exposure(top, k, params, n_layers)
+            kind = "surface" if exposure.is_surface else "bulk"
+            layers.append((kind, self.socket_height + exposure.plane_um, exposure.mask, k))
+        return layers
+
+    def layer_exposure(self, k: int):
+        """ z-following: exposure heights of layer k (1 … K) above the socket in µm, see
+        :func:`nanofactorysystem.aerobasic.slicer.zfollow.layer_exposure`. """
+
+        return _zfollow().layer_exposure(self.top_heights(), k, self.zfollow_parameters())
 
     # ------------------------------------------------------------------ rastering
 
@@ -389,34 +553,13 @@ class HeightMap_IFOV(DrawableObject):
         ``hatch_size`` overrides the line distance (default: ``self.hatch_size``, else the pixel pitch).
         """
 
-        px, py = self.pixel_pitch
-        hatch_size = hatch_size if hatch_size is not None else self.hatch_size
-        if direction == HatchingDirection.Y:  # lines along x, stepped along y
-            positions = self._hatch_positions(self.length, py, hatch_size)
-            if self.origin == "upper":
-                index = np.floor((self.length / 2 - positions) / py).astype(int)
-            else:
-                index = np.floor((positions + self.length / 2) / py).astype(int)
-            index = np.clip(index, 0, self.n_rows - 1)
-            get_line = lambda i: mask[i, :]
-            along_pitch, along_extent = px, self.width
-            make_point = lambda s, p: Point2D(X=s, Y=p)
-        elif direction == HatchingDirection.X:  # lines along y, stepped along x
-            positions = self._hatch_positions(self.width, px, hatch_size)
-            index = np.clip(np.floor((positions + self.width / 2) / px).astype(int), 0, self.n_cols - 1)
-            if self.origin == "upper":  # row 0 at +y: walk the column from the bottom (last row) upwards
-                get_line = lambda i: mask[::-1, i]
-            else:
-                get_line = lambda i: mask[:, i]
-            along_pitch, along_extent = py, self.length
-            make_point = lambda s, p: Point2D(X=p, Y=s)
-        else:
-            raise ValueError(f"Unknown hatching direction {direction}")
+        positions, index, get_line, along_pitch, along_extent, to_xy = self._raster_lines(direction, hatch_size)
+        make_point = lambda s, p: Point2D(*to_xy(s, p))
 
         segments = []
         forward = True
         for position, i in zip(positions, index):
-            runs = _runs(get_line(i))
+            runs = _runs(get_line(mask, i))
             if len(runs) == 0:
                 continue
             starts = -along_extent / 2 + runs[:, 0] * along_pitch
@@ -433,8 +576,91 @@ class HeightMap_IFOV(DrawableObject):
             forward = not forward
         return segments
 
+    def _raster_lines(self, direction: HatchingDirection, hatch_size: Optional[float]):
+        """ Raster geometry of one direction.
+
+        Returns
+        -------
+        tuple
+            Line positions across the lines (µm), the pixel row / column sampled by each line, a function
+            ``get_line(array, i)`` that gives the pixels of line i in writing order, the pixel pitch and the
+            extent along the lines, and ``to_xy(s, p)`` that turns (along, across) into (x, y).
+        """
+
+        px, py = self.pixel_pitch
+        hatch_size = hatch_size if hatch_size is not None else self.hatch_size
+        if direction == HatchingDirection.Y:  # lines along x, stepped along y
+            positions = self._hatch_positions(self.length, py, hatch_size)
+            if self.origin == "upper":
+                index = np.floor((self.length / 2 - positions) / py).astype(int)
+            else:
+                index = np.floor((positions + self.length / 2) / py).astype(int)
+            index = np.clip(index, 0, self.n_rows - 1)
+            return positions, index, (lambda a, i: a[i, :]), px, self.width, (lambda s, p: (s, p))
+        if direction == HatchingDirection.X:  # lines along y, stepped along x
+            positions = self._hatch_positions(self.width, px, hatch_size)
+            index = np.clip(np.floor((positions + self.width / 2) / px).astype(int), 0, self.n_cols - 1)
+            if self.origin == "upper":  # row 0 at +y: walk the column from the bottom (last row) upwards
+                get_line = lambda a, i: a[::-1, i]
+            else:
+                get_line = lambda a, i: a[:, i]
+            return positions, index, get_line, py, self.length, (lambda s, p: (p, s))
+        raise ValueError(f"Unknown hatching direction {direction}")
+
+    def raster_paths(self, z_um: np.ndarray, direction: HatchingDirection, params,
+                     hatch_size: Optional[float] = None, z_reference: float = 0.0) -> list[list[Point3D]]:
+        """ z-following raster lines of one layer as 3D paths in µm relative to the structure center.
+
+        Parameters
+        ----------
+        z_um : np.ndarray
+            Exposure height per pixel (NaN = not exposed), e.g. ``layer_exposure(k).z_um``.
+        direction : HatchingDirection
+            As in :meth:`raster_segments`; positions, sampling, ``origin`` and ``serpentine`` are the same.
+        params : ZFollowParameters
+            ``max_slope``, ``steep_mode`` and ``z_tolerance_um`` shape the paths (:func:`zfollow.line_paths`).
+        hatch_size : float, optional
+            Line distance; default ``self.hatch_size``, else the pixel pitch.
+        z_reference : float
+            Subtracted from every vertex Z (the plane of the layer, so Z is relative to the reference point).
+
+        Returns
+        -------
+        list of list of Point3D
+            Paths in writing order. Paths shorter than ``min_segment_length`` along the line are dropped.
+        """
+
+        zf = _zfollow()
+        positions, index, get_line, along_pitch, along_extent, to_xy = self._raster_lines(direction, hatch_size)
+        paths = []
+        forward = True
+        for position, i in zip(positions, index):
+            line = [path for path in zf.line_paths(get_line(z_um, i), along_pitch, -along_extent / 2, params)
+                    if abs(path[-1, 0] - path[0, 0]) >= self.min_segment_length]
+            if not line:
+                continue
+            line = [[Point3D(*to_xy(float(s), float(position)), float(z) - z_reference) for s, z in path]
+                    for path in line]
+            if self.serpentine and not forward:
+                line = [path[::-1] for path in reversed(line)]
+            paths += line
+            forward = not forward
+        return paths
+
     def _layer_hatch(self, kind: str) -> Optional[float]:
         return self.socket_hatch_size if kind == "socket" and self.socket_hatch_size is not None else None
+
+    def layer_power(self, kind: str) -> Optional[float]:
+        """ Laser power in mW of a layer kind: ``bulk_power`` for socket and bulk layers (if set), else ``power``. """
+
+        if kind in ("socket", "bulk") and self.bulk_power is not None:
+            return self.bulk_power
+        return self.power
+
+    def layer_speed(self, kind: str) -> Optional[float]:
+        """ Writing speed in mm/s of a layer kind: ``surface_speed`` for surface layers; None = objective speed. """
+
+        return self.surface_speed if kind == "surface" else None
 
     def _directions(self) -> Iterator[HatchingDirection]:
         direction = self.hatching_direction
@@ -443,54 +669,128 @@ class HeightMap_IFOV(DrawableObject):
             if self.alternating_hatch:
                 direction = direction.flip()
 
-    def iterate_layers(self, coordinate_system: CoordinateSystem) -> Iterator[IFOV_AeroBasicProgram]:
+    def _layer_geometry(self) -> Iterator[tuple[int, str, float, HatchingDirection, Optional[list], Optional[list]]]:
+        """ Per layer ``(index, kind, z, direction, segments, paths)``: 2D segments for flat layers, 3D paths
+        (Z relative to the plane z) for z-following surface layers; the other one is None. """
+
         directions = self._directions()
-        for index, (kind, z, mask) in enumerate(self.layers()):
+        for index, ((kind, z, mask), k) in enumerate(zip(self.layers(), self._layer_numbers)):
             direction = next(directions)
-            segments = self.raster_segments(mask, direction, self._layer_hatch(kind))
-            if not segments:
-                continue
-            ifov_lines = IFOV_Lines(
-                reference_point=Point3D(self.center.X, self.center.Y, self.center.Z + z),
-                lines=segments,
-                velocity=self.velocity,
-                power=self.power,
-            )
-            for program in ifov_lines.iterate_layers(coordinate_system, objective=self.objective):
+            hatch = self._layer_hatch(kind)
+            if kind == "surface":
+                exposure = self.layer_exposure(k)
+                params = self.zfollow_parameters(self.layer_speed(kind))
+                paths = self.raster_paths(exposure.z_um, direction, params, hatch, z_reference=exposure.plane_um)
+                yield index, kind, z, direction, None, paths
+            else:
+                yield index, kind, z, direction, self.raster_segments(mask, direction, hatch), None
+
+    def iterate_layers(self, coordinate_system: CoordinateSystem) -> Iterator[IFOV_AeroBasicProgram]:
+        for index, kind, z, direction, segments, paths in self._layer_geometry():
+            reference = Point3D(self.center.X, self.center.Y, self.center.Z + z)
+            if paths is None:
+                if not segments:
+                    continue
+                drawing = IFOV_Lines(reference_point=reference, lines=segments, velocity=self.velocity,
+                                     power=self.layer_power(kind))
+                content = f"{len(segments)} lines"
+            else:
+                if not paths:
+                    continue
+                drawing = IFOV_PolyLines(reference, paths, velocity=self.velocity, power=self.layer_power(kind),
+                                         writing_speed_mm_s=self.layer_speed(kind))
+                content = f"{len(paths)} paths, {sum(len(path) for path in paths)} vertices"
+            for program in drawing.iterate_layers(coordinate_system, objective=self.objective):
                 program.lines.insert(0, f"' HeightMap_IFOV layer {index} ({kind}), z = {z:.4f} um, "
-                                        f"{len(segments)} lines, hatching {direction.name}")
+                                        f"{content}, hatching {direction.name}")
                 yield program
 
     # ------------------------------------------------------------------ information
 
-    def statistics(self) -> dict[str, Any]:
-        """ Number of layers and raster lines, total writing length (no programs are generated). """
+    def statistics(self, compare_slice_size: Optional[float] = COMPARE_SLICE_SIZE_UM) -> dict[str, Any]:
+        """ Number of layers and raster lines, total writing length and time (no programs are generated).
 
-        directions = self._directions()
+        Parameters
+        ----------
+        compare_slice_size : float, optional
+            z-following only: also report uniform slicing at this layer height (same socket, hatch and
+            directions) under ``"uniform_comparison"``; None: no comparison.
+
+        Returns
+        -------
+        dict
+            ``writing_time_min`` is length / writing speed; with z-following every move takes at least
+            |dz| / Z speed (``IFOV_Z_SPEED_MM_S``), as in :func:`nanofactorysystem.time_estimate.estimate_program_s`.
+            z-following adds ``vertices`` and per layer ``vertices``, ``z_range_um`` and ``time_s``.
+        """
+
+        objective_speed = ifov_writing_speed_mm_s(self.objective)
         per_layer = []
-        for kind, z, mask in self.layers():
-            segments = self.raster_segments(mask, next(directions), self._layer_hatch(kind))
-            length = sum(math.dist((a.X, a.Y), (b.X, b.Y)) for a, b in segments)
-            per_layer.append({"kind": kind, "z_um": z, "lines": len(segments), "length_um": length})
-        return {
+        for index, kind, z, direction, segments, paths in self._layer_geometry():
+            speed = self.layer_speed(kind) or objective_speed
+            if paths is None:
+                length = sum(math.dist((a.X, a.Y), (b.X, b.Y)) for a, b in segments)
+                layer = {"kind": kind, "z_um": z, "lines": len(segments), "length_um": length}
+                if self.is_z_following:
+                    layer |= {"vertices": 2 * len(segments), "z_range_um": 0.0, "time_s": length / 1000 / speed}
+            else:
+                vertices = [np.array([(p.X, p.Y, p.Z) for p in path]) for path in paths]
+                steps = [np.diff(v, axis=0) for v in vertices]
+                distances = [np.linalg.norm(step, axis=1) for step in steps]
+                length = float(sum(d.sum() for d in distances))
+                time_s = float(sum(np.maximum(d / 1000 / speed, np.abs(step[:, 2]) / 1000 / IFOV_Z_SPEED_MM_S).sum()
+                                   for d, step in zip(distances, steps)))
+                heights = np.concatenate([v[:, 2] for v in vertices]) if vertices else np.zeros(1)
+                layer = {"kind": kind, "z_um": z, "lines": len(paths), "length_um": length,
+                         "vertices": int(sum(len(v) for v in vertices)),
+                         "z_range_um": float(heights.max() - heights.min()), "time_s": time_s}
+            per_layer.append(layer)
+        length_um = sum(layer["length_um"] for layer in per_layer)
+        result = {
             "size_um": (self.width, self.length, self.structure_height),
             "pixels": (self.n_cols, self.n_rows),
             "layers": len(per_layer),
             "socket_layers": sum(1 for layer in per_layer if layer["kind"] == "socket"),
             "lines": sum(layer["lines"] for layer in per_layer),
             "max_lines_per_layer": max((layer["lines"] for layer in per_layer), default=0),
-            "length_mm": sum(layer["length_um"] for layer in per_layer) / 1000,
-            "writing_time_min": sum(layer["length_um"] for layer in per_layer) / 1000
-                                / ifov_writing_speed_mm_s(self.objective) / 60,
+            "length_mm": length_um / 1000,
+            "writing_time_min": length_um / 1000 / objective_speed / 60,
             "per_layer": per_layer,
         }
+        if self.is_z_following:
+            result["writing_time_min"] = sum(layer["time_s"] for layer in per_layer) / 60
+            result["vertices"] = sum(layer["vertices"] for layer in per_layer)
+            result["surface_layers"] = sum(1 for layer in per_layer if layer["kind"] == "surface")
+            if compare_slice_size is not None:
+                uniform = self.uniform_twin(compare_slice_size).statistics()
+                result["uniform_comparison"] = {
+                    "slice_size_um": compare_slice_size,
+                    "layers": uniform["layers"],
+                    "length_mm": uniform["length_mm"],
+                    "writing_time_min": uniform["writing_time_min"],
+                    "time_ratio": result["writing_time_min"] / uniform["writing_time_min"]
+                    if uniform["writing_time_min"] else float("nan"),
+                }
+        return result
+
+    def uniform_twin(self, slice_size: float) -> "HeightMap_IFOV":
+        """ The same structure with uniform slicing at ``slice_size`` (same socket layers, hatch, directions,
+        powers); for comparisons. """
+
+        twin = copy.copy(self)
+        twin.slicing_mode, twin.adaptive_slicing = "uniform", False
+        twin.slice_size = float(slice_size)
+        twin.socket_slice_size = self.socket_slice_size or self.slice_size
+        twin._layers, twin._layer_numbers, twin._top = None, [], None
+        return twin
 
     def to_json(self) -> dict[str, Any]:
         """ JSON description that :func:`structure_from_json` can rebuild.
 
         A PNG height map is stored by its absolute path and SHA-256; an array
         is stored as array (large arrays make the experiment file large: use
-        a PNG for real designs).
+        a PNG for real designs). Specs stored before the z-following fields
+        existed load unchanged (their defaults give the stored mode).
         """
 
         h = self.height_map
@@ -517,6 +817,16 @@ class HeightMap_IFOV(DrawableObject):
             "min_segment_length": self.min_segment_length,
             "origin": self.origin,
             "max_levels": self.max_levels,
+            "slicing_mode": self.slicing_mode,
+            "z_method": self.z_method,
+            "min_top_gap": self.min_top_gap,
+            "top_offset": self.top_offset,
+            "bulk_power": self.bulk_power,
+            "surface_speed": self.surface_speed,
+            "z_tolerance": self.z_tolerance,
+            "max_slope": self.max_slope,
+            "steep_mode": self.steep_mode,
+            "low_columns": self.low_columns,
         }
         return {
             "__class__": self.__class__.__name__,
@@ -529,4 +839,5 @@ class HeightMap_IFOV(DrawableObject):
 
     def __repr__(self) -> str:
         return (f"HeightMap_IFOV({self.n_cols}x{self.n_rows} px, pitch {self.pixel_pitch} um, "
-                f"socket {self.socket_height} um, max {self.max_height:.3f} um, slice {self.slice_size} um)")
+                f"socket {self.socket_height} um, max {self.max_height:.3f} um, slice {self.slice_size} um, "
+                f"{self.slicing_mode}{f' {self.z_method}, gap {self.min_top_gap} um' if self.is_z_following else ''})")

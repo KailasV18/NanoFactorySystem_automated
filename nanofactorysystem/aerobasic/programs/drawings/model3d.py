@@ -47,7 +47,7 @@ import trimesh
 # Leaf classes / geometry types of the drawings package (relative imports so
 # this file only depends on its own package neighbourhood).
 from .base import DrawableAeroBasicProgram, DrawableObject
-from .lines import IFOV_Lines, ifov_writing_speed_mm_s, set_ifov_speeds
+from .lines import IFOV_Lines, IFOV_PolyLines, ifov_writing_speed_mm_s, set_ifov_speeds  # IFOV_PolyLines re-exported (T268)
 
 from nanofactorysystem.devices.coordinate_system import (
     CoordinateSystem, Point2D, Point3D,
@@ -83,122 +83,6 @@ _SLICING_KWARG_DEFAULTS = {
     "spacing_mode": "voxel_overlap",
     "voxel_overlap": 0.3,
 }
-
-
-class IFOV_PolyLines(IFOV_Lines):
-    """IFOV leaf for continuous multi-point paths (contours, walls, spirals).
-
-    The polyline counterpart to ``IFOV_Lines`` (work order §4, docs/01 §2.2):
-    per path the laser is positioned once (RAPID, laser off) and then stays
-    ON through *all* following vertices (LINEAR chain) — no on/off switching
-    at every corner. For ``closed`` paths a final LINEAR returns to the start
-    vertex, closing the ring.
-
-    Inherits from ``IFOV_Lines`` **deliberately** (composition-over-
-    duplication trade-off): the velocity heuristic (500–25000 treated as
-    µm/s ÷ 1000), the power→analog calibration (``_get_power_val`` +
-    calibration file) and ``center_point`` stay single-sourced in
-    ``lines.py`` — if the calibration logic changes there, this class follows
-    automatically. ``self.lines`` stays empty; only ``iterate_layers`` is
-    overridden. The IFOV header block is mirrored 1:1 from
-    ``IFOV_Lines.iterate_layers`` (verified by a skeleton test) because it is
-    inlined there and cannot be reused without touching ``lines.py``.
-
-    Coordinate convention (identical to ``IFOV_Lines``): vertex coordinates
-    are structure-local µm *relative to the reference point*; galvo A/B only
-    receive the µm→mm unit scaling, world placement is done by the
-    ``CoordinateSystem`` via the reference-point RAPID.
-    """
-
-    def __init__(
-            self,
-            reference_point: Point2D | Point3D,
-            polylines: list[list[Point2D | Point3D]],
-            *,
-            velocity: float,
-            power: Optional[float] = None,
-            closed: bool | list[bool] = False,
-    ):
-        """
-        Args:
-            reference_point: Structure-local reference (usually
-                ``center + (0, 0, layer_z)``); the stage RAPIDs here first.
-            polylines: One list of Point2D/Point3D per path, ≥ 2 vertices.
-                Closed rings follow the IR convention: *without* repeating
-                the first vertex at the end.
-            velocity: Grating convention, see ``IFOV_Lines``.
-            power: mW; converted via the calibration file. None = leave the
-                experiment-set power untouched.
-            closed: Single flag for all paths or one flag per path.
-        """
-        # Reuse velocity normalisation + power handling from IFOV_Lines.
-        super().__init__(reference_point, lines=[],
-                         velocity=velocity, power=power)
-
-        if not polylines:
-            raise ValueError("polylines must contain at least one path")
-        for i, path in enumerate(polylines):
-            if len(path) < 2:
-                raise ValueError(
-                    f"polyline {i} needs at least 2 vertices, got {len(path)}")
-            for p in path:
-                if not isinstance(p, Point2D):
-                    raise TypeError(
-                        f"polyline {i} contains {type(p).__name__}; "
-                        "expected Point2D/Point3D")
-        self.polylines = polylines
-
-        if isinstance(closed, bool):
-            self.closed: list[bool] = [closed] * len(polylines)
-        else:
-            if len(closed) != len(polylines):
-                raise ValueError(
-                    f"closed has {len(closed)} flags for "
-                    f"{len(polylines)} polylines")
-            self.closed = [bool(c) for c in closed]
-        for i, (path, c) in enumerate(zip(self.polylines, self.closed)):
-            if c and len(path) < 3:
-                raise ValueError(
-                    f"closed polyline {i} needs at least 3 vertices")
-
-    def iterate_layers(self, coordinate_system: CoordinateSystem,
-                       objective: str = "Zeiss 63x",
-                       ) -> Iterator["DrawableAeroBasicProgram"]:
-        from .base import IFOV_AeroBasicProgram
-        from nanofactorysystem.aerobasic import SingleAxis
-
-        program = IFOV_AeroBasicProgram(coordinate_system)
-
-        # ---- IFOV header: mirrors IFOV_Lines.iterate_layers 1:1 ----------
-        program.initialise_IFOV_configuration(objective=objective)
-        if self.power is not None:
-            power_val = self._get_power_val(self.power)
-            program.comment(f"Power set to {self.power} mW")
-            program.SET_POWER(power=float(power_val))
-        set_ifov_speeds(program, objective)
-        program.COMPENSATE_GALVO_ROTATION(axis=SingleAxis.A)
-        program.ABSOLUTE()
-        if isinstance(self.reference_point, Point3D):
-            program.RAPID(X=self.reference_point.X,
-                          Y=self.reference_point.Y,
-                          Z=self.reference_point.Z)
-        else:
-            program.RAPID(X=self.reference_point.X,
-                          Y=self.reference_point.Y)
-        program.RESET_GALVO()
-        program.START_IFOV()
-
-        # ---- polyline body: one RAPID per path, laser stays on -----------
-        for path, is_closed in zip(self.polylines, self.closed):
-            start = path[0]
-            program.RAPID(A=start.X, B=start.Y)        # laser off (AUTO)
-            for vertex in path[1:]:
-                program.LINEAR(A=vertex.X, B=vertex.Y)  # laser on
-            if is_closed:
-                program.LINEAR(A=start.X, B=start.Y)    # close the ring
-
-        program.end_ifov_program()
-        yield program
 
 
 class Model3D_Slicer(DrawableObject):

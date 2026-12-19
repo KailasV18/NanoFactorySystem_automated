@@ -12,9 +12,15 @@ acceleration, so short moves are estimated too fast; compare it with the
 stored start and end times of the printed structures.
 
 Programs are in mm and mm/s (``METRIC``, ``SECONDS``). Recognised statements:
-``LINEAR``/``RAPID`` (axes X, Y, Z, A, B and a modal ``F``), ``F <speed>``
-(default speed; ``RAPID`` moves use it, else ``rapid_speed_mm_s``), ``ABSOLUTE``/``INCREMENTAL`` and
-``DWELL <s>``; everything else takes no time.
+``LINEAR``/``RAPID`` (axes X, Y, Z, A, B and a modal ``F``), ``F <speed>`` or
+``F<speed>`` as the program generator writes it (default speed; ``RAPID`` moves use it, else
+``rapid_speed_mm_s``), the axis feed rates ``AF<speed>``, ``BF<speed>``, ``ZF<speed>``,
+``ABSOLUTE``/``INCREMENTAL`` and ``DWELL <s>``; everything else takes no time.
+
+Z limit (T269): once ``ZF<speed>`` is set, a move that changes Z takes at least ``|ΔZ| / ZF``, i.e.
+max(path length / feed, |ΔZ| / ZF). This is an upper estimate for z-following paths (A, B and Z in one
+move): whether the controller limits a coordinated move by ``ZF`` or only by the vector feed is measured
+in lab check LZ-2 (``docs/design/Z_FOLLOWING_SLICING.md`` §8).
 """
 import math
 import re
@@ -26,7 +32,8 @@ DEFAULT_RAPID_SPEED_MM_S = 10.0
 
 _MOVE = re.compile(r"^(LINEAR|RAPID)\b(.*)$")
 _ARGUMENT = re.compile(r"([XYZABEF])\s*(-?[0-9.]+(?:[eE][-+]?[0-9]+)?)")
-_SPEED = re.compile(r"^F\s+(-?[0-9.]+)$")
+_SPEED = re.compile(r"^F\s*(-?[0-9.]+(?:[eE][-+]?[0-9]+)?)$")
+_AXIS_SPEED = re.compile(r"^([XYZAB])F\s*(-?[0-9.]+(?:[eE][-+]?[0-9]+)?)$")
 _DWELL = re.compile(r"^DWELL\s+([0-9.]+)")
 
 
@@ -49,6 +56,7 @@ def estimate_program_s(text: str, *, rapid_speed_mm_s: float = DEFAULT_RAPID_SPE
     absolute = True
     feed: Optional[float] = None  # modal speed of LINEAR moves
     default: Optional[float] = None  # default speed (F statement), also for RAPID moves
+    z_feed: Optional[float] = None  # ZF statement: speed limit of Z
     total = 0.0
     for raw in text.splitlines():
         line = raw.strip()
@@ -63,6 +71,10 @@ def estimate_program_s(text: str, *, rapid_speed_mm_s: float = DEFAULT_RAPID_SPE
             continue
         if match := _SPEED.match(upper):
             feed = default = float(match.group(1))
+            continue
+        if match := _AXIS_SPEED.match(upper):
+            if match.group(1) == "Z" and float(match.group(2)) > 0:
+                z_feed = float(match.group(2))
             continue
         if match := _DWELL.match(upper):
             total += float(match.group(1))
@@ -91,8 +103,10 @@ def estimate_program_s(text: str, *, rapid_speed_mm_s: float = DEFAULT_RAPID_SPE
         dy = delta.get("Y", 0.0) + delta.get("B", 0.0)
         distance = math.sqrt(dx ** 2 + dy ** 2 + delta.get("Z", 0.0) ** 2)
         speed = (feed if kind == "LINEAR" else default) or rapid_speed_mm_s
-        if distance > 0 and speed > 0:
-            total += distance / speed
+        move_s = distance / speed if distance > 0 and speed > 0 else 0.0
+        if z_feed is not None and delta.get("Z", 0.0):
+            move_s = max(move_s, abs(delta["Z"]) / z_feed)
+        total += move_s
     return total
 
 

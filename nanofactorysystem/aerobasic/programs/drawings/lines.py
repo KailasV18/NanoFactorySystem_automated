@@ -52,10 +52,21 @@ def ifov_writing_speed_mm_s(objective: str) -> float:
     return IFOV_WRITING_SPEED_MM_S[objective]
 
 
-def set_ifov_speeds(program, objective: str) -> None:
-    """ Set the fixed IFOV writing speed (vector, A and B) and the z speed of an IFOV program. """
+def set_ifov_speeds(program, objective: str, writing_speed_mm_s: Optional[float] = None) -> None:
+    """ Set the IFOV writing speed (vector, A and B) and the z speed of an IFOV program.
 
-    speed = ifov_writing_speed_mm_s(objective)
+    Parameters
+    ----------
+    program : IFOV_AeroBasicProgram
+        Program to write the speed statements into.
+    objective : str
+        Objective key; its fixed writing speed is used by default.
+    writing_speed_mm_s : float, optional
+        Writing speed in mm/s instead of the objective speed (z-following surface layers, T266 Z8). The z
+        speed stays ``IFOV_Z_SPEED_MM_S``.
+    """
+
+    speed = ifov_writing_speed_mm_s(objective) if writing_speed_mm_s is None else writing_speed_mm_s
     program.SET_SPEED(F=speed)
     program.SET_SPEED(F=speed, ax="A")
     program.SET_SPEED(F=speed, ax="B")
@@ -154,6 +165,122 @@ class IFOV_Lines(DrawableObject):
 
         program.end_ifov_program()
 
+        yield program
+
+
+class IFOV_PolyLines(IFOV_Lines):
+    """ IFOV leaf for continuous multi-point paths (contours, walls, z-following raster lines).
+
+    Per path the laser is positioned once (``RAPID``, laser off under ``GALVO LASEROVERRIDE A AUTO``) and then
+    stays on through all following vertices (``LINEAR`` chain); a ``closed`` path ends with a ``LINEAR`` back to
+    its first vertex. The velocity handling, the power calibration and the IFOV header are those of
+    :class:`IFOV_Lines` (moved here from ``model3d.py`` for T268; ``model3d`` re-exports it).
+
+    Coordinates are structure-local µm relative to the reference point, as in :class:`IFOV_Lines`. A path of
+    ``Point3D`` vertices also moves Z (T266): every ``RAPID`` and ``LINEAR`` of that path carries the absolute
+    ``Z = reference_point.Z + vertex.Z``, so the program splitter can cut in front of every path and a
+    continuation starts at a defined Z. Paths of ``Point2D`` vertices give exactly the lines of before.
+
+    Parameters
+    ----------
+    reference_point : Point2D or Point3D
+        Structure-local reference (usually ``center + (0, 0, layer_z)``); the stage moves there first. Must be a
+        ``Point3D`` if any path has Z.
+    polylines : list of list of Point2D or Point3D
+        One list per path, at least 2 vertices; within one path either all vertices are ``Point3D`` (the path
+        moves Z) or none is. Closed paths do not repeat their first vertex at the end.
+    velocity : float
+        Grating convention, see :class:`IFOV_Lines`.
+    power : float, optional
+        Laser power in mW; None leaves the power set by the experiment.
+    closed : bool or list of bool
+        One flag for all paths or one per path.
+    writing_speed_mm_s : float, optional
+        Writing speed of this block in mm/s instead of the objective speed (T266 Z8).
+    """
+
+    def __init__(
+            self,
+            reference_point: Point2D | Point3D,
+            polylines: list[list[Point2D | Point3D]],
+            *,
+            velocity: float,
+            power: Optional[float] = None,
+            closed: bool | list[bool] = False,
+            writing_speed_mm_s: Optional[float] = None,
+    ):
+        super().__init__(reference_point, lines=[], velocity=velocity, power=power)
+
+        if not polylines:
+            raise ValueError("polylines must contain at least one path")
+        self.follows_z: list[bool] = []
+        for i, path in enumerate(polylines):
+            if len(path) < 2:
+                raise ValueError(f"polyline {i} needs at least 2 vertices, got {len(path)}")
+            for point in path:
+                if not isinstance(point, Point2D):
+                    raise TypeError(f"polyline {i} contains {type(point).__name__}; expected Point2D/Point3D")
+            n_3d = sum(isinstance(point, Point3D) for point in path)
+            if 0 < n_3d < len(path):
+                raise TypeError(f"polyline {i} mixes Point2D and Point3D vertices")
+            self.follows_z.append(n_3d == len(path))
+        if any(self.follows_z) and not isinstance(reference_point, Point3D):
+            raise TypeError("paths with Z need a Point3D reference point")
+        self.polylines = polylines
+
+        if isinstance(closed, bool):
+            self.closed: list[bool] = [closed] * len(polylines)
+        else:
+            if len(closed) != len(polylines):
+                raise ValueError(f"closed has {len(closed)} flags for {len(polylines)} polylines")
+            self.closed = [bool(c) for c in closed]
+        for i, (path, is_closed) in enumerate(zip(self.polylines, self.closed)):
+            if is_closed and len(path) < 3:
+                raise ValueError(f"closed polyline {i} needs at least 3 vertices")
+        if writing_speed_mm_s is not None and writing_speed_mm_s <= 0:
+            raise ValueError("writing_speed_mm_s must be positive")
+        self.writing_speed_mm_s = writing_speed_mm_s
+
+    def iterate_layers(self, coordinate_system: CoordinateSystem,
+                       objective: str = "Zeiss 63x") -> Iterator[IFOV_AeroBasicProgram]:
+        program = IFOV_AeroBasicProgram(coordinate_system)
+
+        # IFOV header: the same as IFOV_Lines.iterate_layers
+        program.initialise_IFOV_configuration(objective=objective)
+        if self.power is not None:
+            power_val = self._get_power_val(self.power)
+            program.comment(f"Power set to {self.power} mW")
+            program.SET_POWER(power=float(power_val))
+        set_ifov_speeds(program, objective, self.writing_speed_mm_s)
+        program.COMPENSATE_GALVO_ROTATION(axis=SingleAxis.A)
+        program.ABSOLUTE()
+        if isinstance(self.reference_point, Point3D):
+            program.RAPID(X=self.reference_point.X, Y=self.reference_point.Y, Z=self.reference_point.Z)
+        else:
+            program.RAPID(X=self.reference_point.X, Y=self.reference_point.Y)
+        program.RESET_GALVO()
+        program.START_IFOV()
+
+        # Body: one RAPID per path, then the laser stays on
+        for path, is_closed, follows_z in zip(self.polylines, self.closed, self.follows_z):
+            if follows_z:
+                z0 = self.reference_point.Z
+                vertices = [(p.X, p.Y, z0 + p.Z) for p in path]
+                start = vertices[0]
+                program.RAPID(A=start[0], B=start[1], Z=start[2])
+                for a, b, z in vertices[1:]:
+                    program.LINEAR(A=a, B=b, Z=z)
+                if is_closed:
+                    program.LINEAR(A=start[0], B=start[1], Z=start[2])
+            else:
+                start = path[0]
+                program.RAPID(A=start.X, B=start.Y)
+                for vertex in path[1:]:
+                    program.LINEAR(A=vertex.X, B=vertex.Y)
+                if is_closed:
+                    program.LINEAR(A=start.X, B=start.Y)
+
+        program.end_ifov_program()
         yield program
 
 

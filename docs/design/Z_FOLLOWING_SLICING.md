@@ -168,7 +168,7 @@ Data flow:
 PNG / ndarray ─► HeightMap_IFOV(slicing_mode="z_following", z_method=…)
                    │ t = h − s
                    ▼
-                 zfollow.plan_layers ──► planes, K, kind per layer
+                 zfollow.layer_count ──► K (planes z_k = k·p)
                    │ per layer k (computed on demand, not cached)
                    ▼
                  zfollow.layer_exposure ──► z per pixel (NaN = not in this layer), writes a top or not
@@ -213,7 +213,8 @@ def top_heights(height_map_um, params) -> np.ndarray                  # t = h �
 def layer_count(top_um, params) -> int                                # K
 def layer_exposure(top_um, k, params) -> LayerExposure
 def line_paths(z_line_um, pitch_along_um, start_um, params) -> list[np.ndarray]   # (M, 2) [s, z]
-def column_exposures(top_um, params) -> list[np.ndarray]              # per column, for checks and tests
+def finishing_layer(top_um, params) -> np.ndarray                     # layer j that writes a column's top (band)
+def exposure_stack(top_um, params) -> np.ndarray                      # (K, *shape), for checks and tests
 def expected_height_after(top_um, k, params) -> np.ndarray            # later: target after layer k (T89)
 ```
 
@@ -240,8 +241,12 @@ HeightMap_IFOV(...,
 - `layers()` keeps its tuples for every mode: (kind, z, mask) with kind `socket` / `structure` for the existing
   modes and `socket` / `bulk` / `surface` for z-following layers (mask = pixels exposed in the layer, z = plane).
   Exposure heights are computed per layer when the program is built.
-- `statistics()` adds per layer the kind, plane, z range, paths, vertices, program lines, splits and estimated
-  time with the Z limit; in total a comparison with `uniform` at `compare_slice_size` (default 0.1 µm).
+- `statistics()` adds per layer the kind, plane, z range, paths, vertices and the time with the Z limit
+  (`time_s`, every move at least |dz| / `ZF`); in total `vertices`, `surface_layers` and `uniform_comparison`
+  (uniform slicing at `compare_slice_size`, default 0.1 µm, same socket: layers, length, time, `time_ratio`).
+- Socket and bulk layers are flat `IFOV_Lines` programs as today (at `bulk_power`); only surface layers are 3D
+  `IFOV_PolyLines` programs. Without a socket a flat bottom layer at z = 0 comes first, as in the other modes.
+- `height_map.py` imports `slicer.zfollow` only in this mode (the `slicer` package loads trimesh and shapely).
 
 ### 5.3 3D paths in `IFOV_PolyLines`
 
@@ -280,9 +285,9 @@ Between two neighbouring vertices with |Δz| / Δs > `max_slope`:
 
 ### 6.3 Simplification
 
-Each path is simplified so that no vertical deviation exceeds `z_tolerance`: Douglas–Peucker on (s, z·K) with a
-large K, so the perpendicular distance is the vertical distance; vectorised with `shapely.simplify`. A flat run
-collapses to its two end points, i.e. to today's segment. `hold` steps are kept. The number of program lines is
+Each path is simplified so that no vertical deviation exceeds `z_tolerance`: Douglas–Peucker with the vertical
+distance to the chord (`zfollow.simplify_path`, NumPy, no shapely). A flat run collapses to its two end points, i.e.
+to today's segment. `hold` steps are kept. The number of program lines is
 reported by `statistics()` because it decides loading time and the number of split parts.
 
 ### 6.4 Direction
@@ -335,6 +340,31 @@ Synthetic, without hardware, tolerances stated:
 - `HeightMap_IFOV`: characterisation tests of `uniform` / `adaptive` first (T272), unchanged afterwards; z-following
   layers, kinds and powers for both methods; JSON round trip incl. old JSON; dry run on the dummy backend.
 - `time_estimate`: `F5`/`AF5`/`BF5`/`ZF1` parsed (T267); Z-limited moves (T269).
+
+## 9a. First numbers (T274, synthetic DOE)
+
+The DOE PNG of `main_PNG.py` is only on the lab PC, so T274 used a synthetic kinoform with the same settings: Fresnel
+lens f = 500 µm, λ = 0.675 µm, zone height 1.298 µm (n = 1.52), 0.1 nm per gray value, pixel 0.25 µm, socket 3 µm at
+0.25 µm, lines along y at 63x. `statistics()` time = length / speed with every move at least |dz| / `ZF`, **without
+jumps between paths and without layer overhead**.
+
+| 200 × 200 µm (800 × 800 px) | layers above socket | structure time | program lines (structure) |
+|---|---|---|---|
+| uniform 0.1 µm | 13 | 3.49 min | 601 k |
+| `band`, `max_slope="auto"` (0.2), `split` | 5 | 1.45 min | 893 k |
+| `band`, `hold` | 5 | 1.78 min | 893 k |
+| `band`, `max_slope=None` | 5 | 1.55 min | 578 k |
+| `surface`, `max_slope="auto"` | 5 | 1.45 min | 811 k |
+| `surface`, `max_slope=None` | 5 | 1.55 min | 332 k |
+
+(50 × 50 µm: 0.24 → 0.10 min.) The socket (6.9 min) is not changed by the mode.
+
+- The structure writes about 2.4 × faster. The saving is real only if jumps do not eat it: with `split`, the outer
+  zones (slope up to 0.39 > 0.2) split at almost every pixel, so the number of paths and jumps grows; the time
+  above does not count them. LZ-2 decides whether a larger `max_slope` is possible; T276 (paths along iso-heights)
+  removes the cause.
+- Building the paths is slow: `statistics()` took 30–110 s for 800 × 800 px (one `Point3D` per vertex). A real DOE of
+  1 × 1 mm would take tens of minutes for the statistics and again for the programs: T277.
 
 ## 10. Later
 

@@ -4682,3 +4682,85 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Commits:** `c458180` docs(design): add the surface-following method, approve the design [T266]; bookkeeping in the following `docs(todo)` commit.
 - **Follow-ups:** Z5b (maintainer); T267–T274 next, T275 lab, T276 after T275.
 
+
+### 2026-12-19 12:49 CET — [T267] Time estimate reads `F5`, `AF5`, `BF5`, `ZF1`
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/time_estimate.py`: the feed regex accepts `F5` (as the generator writes it) besides `F 5`; axis feeds `AF`/`BF`/`ZF` are parsed, `ZF` is kept for T269.
+  - `test/test_time_estimate.py`: feed parsing (0.4 s), a real `IFOV_Lines` program with one 100 µm line at 63x → 0.02 s and at 20x → 0.01 s (within 1e-9).
+- **Tests:** `test/test_time_estimate.py` 7 passed; `test_experiment.py`, `test_run_control.py`, `test_stitching.py`, `integration/test_dry_run_default_experiment.py` 91 passed.
+- **Effect on a typical IFOV layer:** at 63x (5 mm/s) the writing time was estimated at the 10 mm/s fallback, i.e. half the real time; the estimate now doubles to the real value. At 20x (10 mm/s) nothing changes.
+- **Commits:** `326a1de` fix(time_estimate): read the feed statements the generator writes [T267]
+- **Follow-ups:** none.
+
+### 2026-12-19 12:49 CET — [T268] `IFOV_PolyLines` with Z per vertex and writing speed
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/aerobasic/programs/drawings/lines.py`: `IFOV_PolyLines` moved here from `model3d.py`; paths of `Point3D` carry `Z = reference.Z + vertex.Z` on every `RAPID` and `LINEAR`; mixed paths and a 2D reference with 3D paths are refused; `writing_speed_mm_s` via `set_ifov_speeds` changes `F`/`AF`/`BF` only.
+  - `nanofactorysystem/aerobasic/programs/drawings/model3d.py`: class removed, re-exported from `lines.py`.
+  - `test/test_aerobasic/test_polylines_3d.py` (new): 2D body exact, re-export, Z on every move, invalid input, writing speed, `plan_split` cuts in front of `RAPID A B Z`.
+- **Tests:** `test_polylines_3d.py` 7 passed; `test/slicer/test_model3d.py`, `test_segment_power.py`, `test_golden_programs.py`, `test_slicer_stitching.py`, `testprint/test_testprint_structure.py` 45 passed (golden programs unchanged).
+- **Commits:** `b085ea6` feat(drawings): IFOV_PolyLines with Z per vertex and writing speed [T268]
+- **Follow-ups:** none (a pre-existing SyntaxWarning in the `PolyLine` docstring of `lines.py` is untouched).
+
+### 2026-12-19 12:49 CET — [T269] Z-limited move time
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/time_estimate.py`: once `ZF` is set, a move takes max(distance / F, |ΔZ| / ZF); the docstring says this is an upper estimate until LZ-2.
+  - `test/test_time_estimate.py`: flat line unchanged, ramp limited by Z, Z-only move.
+- **Tests:** `test/test_time_estimate.py` 8 passed; `test_stitching.py` and `test_experiment.py` with `-k "estimate or time"` 2 passed.
+- **Commits:** `dde5837` feat(time_estimate): limit moves by the Z feed rate [T269]
+- **Follow-ups:** LZ-2 (T275) checks how the controller applies `ZF` in a coordinated move.
+
+### 2026-12-19 12:49 CET — [T271] Core module `slicer/zfollow.py`
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/aerobasic/slicer/zfollow.py` (new): `ZFollowParameters`, `LayerExposure`, `top_heights`, `finishing_layer`, `layer_count`, `layer_exposure`, `exposure_stack`, `expected_height_after`, `simplify_path` (vertical Douglas–Peucker, NumPy), `line_paths` (ramps, split / hold above `max_slope`).
+  - `test/slicer/test_zfollow.py` (new): design example exact for both methods, seeded invariants on random maps (gap ≤ Δ, top gap ≥ g, last exposure = t, same exposures in both methods, band z range < max(p, g), K), low columns, top offset, flat run, ramp, split, hold, simplification tolerance.
+  - `docs/design/Z_FOLLOWING_SLICING.md`: §5.1 function names as built.
+- **Tests:** `test/slicer/test_zfollow.py` 15 passed.
+- **Commits:** `687246e` feat(slicer): core of z-following slicing for height maps [T271]
+- **Follow-ups:** none.
+
+### 2026-12-19 12:49 CET — [T272] Characterisation tests of `HeightMap_IFOV`
+- **Status:** done
+- **Changes:**
+  - `test/test_aerobasic/test_height_map.py` (new): uniform / adaptive / z_levels levels and masks, bottom layer without socket, socket slice, raster segments (hatch size, origin, serpentine, minimum length), statistics, JSON keys and round trip, PNG reading, invalid input.
+  - `test/test_aerobasic/test_golden_programs.py`, `test/golden/height_map_ifov_63x.txt` (new): golden case of a small height map (also enters the JSON round trip of `test_structure_json.py`).
+- **Tests:** `test_height_map.py`, `test_golden_programs.py`, `test_structure_json.py` 52 passed.
+- **Commits:** `2d031ef` test(height_map): pin HeightMap_IFOV behaviour before z-following [T272]
+- **Follow-ups:** none.
+
+### 2026-12-19 12:49 CET — [T273] `HeightMap_IFOV(slicing_mode="z_following")`
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/aerobasic/programs/drawings/height_map.py`: `slicing_mode`, `z_method`, `min_top_gap` (required), `top_offset`, `bulk_power`, `surface_speed`, `z_tolerance`, `max_slope="auto"`, `steep_mode`, `low_columns`; layer kinds socket / bulk / surface; `raster_paths` (shares the line geometry with `raster_segments`); surface layers as 3D `IFOV_PolyLines` relative to the plane, flat layers as before; `layer_power` / `layer_speed`; `statistics()` with vertices, z range, Z-limited time and `uniform_comparison`; `uniform_twin`; JSON fields; `slicer.zfollow` imported lazily (trimesh / shapely stay out of the default path).
+  - `test/test_aerobasic/test_height_map.py`: z-following layers for both methods, flat bottom layer without socket, low columns, powers / speeds, auto slope, paths, splits, exposure heights in the programs, existing modes unchanged by the new fields, dry run on the dummy controller, statistics, JSON round trip; the key test now expects the old keys plus the ten new ones, and JSON without them loads with the old behaviour.
+  - `docs/design/Z_FOLLOWING_SLICING.md`: §5.2 and §6.3 as built.
+- **Tests:** `test_height_map.py`, `test_golden_programs.py`, `test_structure_json.py`, `test_polylines_3d.py`, `test/slicer/test_zfollow.py`, `integration/test_experiment_chain.py`, `integration/test_gp01.py` 113 passed (golden programs unchanged).
+- **Commits:** `f20e05f` feat(height_map): z-following slicing mode for height maps [T273]
+- **Follow-ups:** T277 (array-based paths), T279 (jumps in the statistics).
+
+### 2026-12-19 12:49 CET — [T270] Lab-check programs LZ-1 / LZ-2
+- **Status:** done
+- **Changes:**
+  - `mains/lab_checks/z_follow_check.py` (new): 15 laser-off programs around `--at X Y Z` (LZ1a IFOV on, LZ1b IFOV off, LZ1c long program in split parts, LZ2a ramps, LZ2b sines with 3 amplitudes × 5 periods, LZ2c hold steps, at the objective speed and `--low-speed`), `manifest.json`, `--dry-run` on the simulated controller.
+  - `test/integration/test_z_follow_check.py` (new): program set, laser off everywhere, A / B / Z on every move, IFOV-off variant, split parts start at a path, dry run simulates every statement.
+  - `docs/guides/LAB_TESTS.md`: status board row and block L13.
+  - `.gitignore`: `mains/lab_checks/z_follow_runs/`.
+- **Found while writing it:** the IFOV header of every layer program sets `GALVO LASEROVERRIDE A AUTO`, so an `OFF` line in front of it does not keep the laser off; the check replaces the statement and refuses any other override or power statement. With the override OFF the splitter may cut in front of any move (correct, nothing is exposed), so the long program is split while still AUTO, as in a print.
+- **Tests:** `test/integration/test_z_follow_check.py` 6 passed.
+- **Commits:** `52290c0` feat(lab_checks): laser-off programs for z-following checks LZ-1/LZ-2 [T270]
+- **Follow-ups:** T275 (lab run, maintainer).
+
+### 2026-12-19 12:49 CET — [T274] `main_PNG.py` settings, statistics, operator notes
+- **Status:** partial — the statistics of the real DOE PNG need the lab PC (T278)
+- **Changes:**
+  - `mains/main_PNG.py`: `SLICING_MODE` (None keeps `ADAPTIVE_SLICING`), `Z_METHOD`, `MIN_TOP_GAP_UM`, `TOP_OFFSET_UM`, `BULK_POWER_MW`, `SURFACE_SPEED_MM_S`, `Z_TOLERANCE_UM`, `MAX_SLOPE`, `STEEP_MODE`, `LOW_COLUMNS`, `z_following_arguments()`; the preview prints the z-following statistics and the uniform comparison and shows bulk / surface masks.
+  - `test/integration/test_main_png.py`: settings reach `HeightMap_IFOV`, defaults keep the old modes, full dry run in z-following mode (slow).
+  - `docs/design/Z_FOLLOWING_SLICING.md`: §9a first numbers.
+  - Outside the repository: `_system/OPERATION_CHANGES(.de).md` entry.
+- **Statistics (synthetic Fresnel DOE, f 500 µm, zone 1.298 µm, 0.1 nm per gray value, pixel 0.25 µm, socket 3 µm, 63x):** 200 × 200 µm: uniform 0.1 µm 13 layers, 3.49 min structure, 601 k program lines; `band` / `surface` 5 layers, 1.45 min (auto slope, split; 893 k / 811 k lines), 1.55 min without slope limit (578 k / 332 k lines), 1.78 min with `hold`. Socket 6.9 min in every mode. Writing time only, without jumps. 50 × 50 µm: 0.24 → 0.10 min. `statistics()` took 30–110 s at 800 × 800 px.
+- **Tests:** `test/integration/test_main_png.py` 8 passed (not slow) and the three dry runs passed (incl. the new z-following one).
+- **Commits:** `88f32c9` feat(main_PNG): z-following settings and preview [T274]
+- **Follow-ups:** T278 (real DOE on the lab PC), T277 (path building too slow for a 1 mm DOE), T279 (jumps not counted; `split` at steep zones makes nearly every pixel its own path).

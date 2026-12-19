@@ -17,10 +17,15 @@ from nanofactorysystem.devices.power_calibration import PowerCalibration, power_
 from nanofactorysystem.aerobasic.programs.drawings import (
     BinaryGrating_IFOV, Corner, Rectangle2D_IFOV, Rectangle3D, Stair)
 from nanofactorysystem.aerobasic.programs.drawings.circle import FilledCircle2D
+from nanofactorysystem.aerobasic.programs.drawings.height_map import HeightMap_IFOV
 from nanofactorysystem.aerobasic.programs.drawings.lines import HatchingDirection
 from nanofactorysystem.aerobasic.programs.drawings.qr_code import QRCode
 from nanofactorysystem.aerobasic.programs.setups import DefaultSetup, SetupIFOV
 from nanofactorysystem.devices.coordinate_system import CoordinateSystem, DropDirection, Point3D, Unit
+
+
+# Small height map of the HeightMap_IFOV cases (T272): socket-only pixels, ramps, one isolated peak
+HEIGHT_MAP_UM = [[0.0, 0.25, 0.5, 0.75], [0.1, 0.3, 0.6, 0.0], [1.0, 0.5, 0.25, 0.2]]
 
 
 def coordinate_system(drop_direction=DropDirection.UP):
@@ -125,6 +130,11 @@ CASES = {
         SetupIFOV(objective="Zeiss 63x"),
         BinaryGrating_IFOV(Point3D(0, 0, 0), x_dim=10, y_dim=10, period=4, height=1.0, hatch_size=0.5,
                            slice_size=0.5, velocity=5, power=1.0),
+        DropDirection.DOWN),
+    "height_map_ifov_63x": lambda: render(
+        SetupIFOV(objective="Zeiss 63x"),
+        HeightMap_IFOV(Point3D(0, 0, -1), HEIGHT_MAP_UM, 1.0, 0.5, slice_size=0.25, power=1.0,
+                       alternating_hatch=True),
         DropDirection.DOWN),
 }
 
