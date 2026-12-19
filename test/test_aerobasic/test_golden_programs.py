@@ -26,6 +26,10 @@ from nanofactorysystem.devices.coordinate_system import CoordinateSystem, DropDi
 
 # Small height map of the HeightMap_IFOV cases (T272): socket-only pixels, ramps, one isolated peak
 HEIGHT_MAP_UM = [[0.0, 0.25, 0.5, 0.75], [0.1, 0.3, 0.6, 0.0], [1.0, 0.5, 0.25, 0.2]]
+# Ramps (below and above max_slope 0.2 at 63x), a phase wrap, flat tops and a low column
+Z_FOLLOWING_MAP_UM = [[0.00, 0.20, 0.30, 0.35, 0.40, 0.45, 1.00, 0.05],
+                      [0.10, 0.30, 0.58, 0.62, 0.66, 0.70, 0.74, 0.10],
+                      [1.00, 0.95, 0.90, 0.85, 0.20, 0.20, 0.20, 0.20]]
 
 
 def coordinate_system(drop_direction=DropDirection.UP):
@@ -136,6 +140,19 @@ CASES = {
         HeightMap_IFOV(Point3D(0, 0, -1), HEIGHT_MAP_UM, 1.0, 0.5, slice_size=0.25, power=1.0,
                        alternating_hatch=True),
         DropDirection.DOWN),
+    # z-following (T273, pinned in T277): band with split at steep steps, surface with hold
+    "height_map_z_following_band_63x": lambda: render(
+        SetupIFOV(objective="Zeiss 63x"),
+        HeightMap_IFOV(Point3D(0, 0, -1), Z_FOLLOWING_MAP_UM, 0.5, 0.5, slice_size=0.35, power=1.0,
+                       slicing_mode="z_following", z_method="band", min_top_gap=0.1, bulk_power=2.0,
+                       alternating_hatch=True),
+        DropDirection.DOWN),
+    "height_map_z_following_surface_63x": lambda: render(
+        SetupIFOV(objective="Zeiss 63x"),
+        HeightMap_IFOV(Point3D(0, 0, -1), Z_FOLLOWING_MAP_UM, 0.5, 0.0, slice_size=0.35, power=1.0,
+                       slicing_mode="z_following", z_method="surface", min_top_gap=0.1, steep_mode="hold",
+                       surface_speed=2.5, serpentine=False),
+        DropDirection.UP),
 }
 
 

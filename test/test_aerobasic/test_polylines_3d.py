@@ -91,3 +91,46 @@ def test_splitter_cuts_a_long_3d_program_in_front_of_rapid_a_b_z():
     assert all(len(part) <= 300 for part in parts)
     body_lines = [line for part in parts for line in _body(part)]
     assert body_lines == _body(lines)
+
+
+def test_array_paths_write_the_same_text_as_points():
+    # T277: (M, 2) / (M, 3) arrays are written vectorised; the text must equal the point version
+    import numpy as np
+
+    from nanofactorysystem.devices.coordinate_system import DropDirection
+
+    rng = np.random.default_rng(277)
+    arrays = [rng.uniform(-40, 40, (int(rng.integers(2, 30)), 3)) for _ in range(20)]
+    arrays += [rng.uniform(-40, 40, (5, 2)), rng.uniform(-1, 1, (4, 3))]
+    points = [[Point3D(*v) if len(v) == 3 else Point2D(*v) for v in a.tolist()] for a in arrays]
+    closed = [False] * 21 + [True]
+    reference = Point3D(0.5, -0.25, -1.3)
+    for drop in (DropDirection.UP, DropDirection.DOWN):
+        system = CoordinateSystem(offset_x=1310.0, offset_y=19500.0, z_function=20000.0, drop_direction=drop,
+                                  unit=Unit.um)
+        texts = [next(IFOV_PolyLines(reference, paths, velocity=5, closed=closed).iterate_layers(system))
+                 .to_text(add_timestamp=False) for paths in (arrays, points)]
+        assert texts[0] == texts[1]
+    with pytest.raises(ValueError, match="array path"):
+        IFOV_PolyLines(reference, [np.array([[0.0, 0.0, np.nan], [1.0, 0.0, 0.0]])], velocity=5)
+
+
+def test_vertex_array_writes_the_same_text_as_the_path_list():
+    import numpy as np
+
+    rng = np.random.default_rng(2770)
+    sizes = rng.integers(2, 12, 40)
+    offsets = np.concatenate(([0], np.cumsum(sizes)))
+    vertices = rng.uniform(-30, 30, (offsets[-1], 3))
+    reference = Point3D(0.0, 0.0, -0.75)
+    system = CoordinateSystem(offset_x=1310.0, offset_y=19500.0, z_function=20000.0, unit=Unit.um)
+    paths = [vertices[a:b] for a, b in zip(offsets[:-1], offsets[1:])]
+    batch = IFOV_PolyLines.from_vertex_array(reference, vertices, offsets, velocity=5, power=None,
+                                             writing_speed_mm_s=2.5)
+    single = IFOV_PolyLines(reference, paths, velocity=5, writing_speed_mm_s=2.5)
+    assert (next(batch.iterate_layers(system)).to_text(add_timestamp=False)
+            == next(single.iterate_layers(system)).to_text(add_timestamp=False))
+    with pytest.raises(ValueError, match="offsets"):
+        IFOV_PolyLines.from_vertex_array(reference, vertices, np.array([0, 1, len(vertices)]), velocity=5)
+    with pytest.raises(TypeError, match="Point3D"):
+        IFOV_PolyLines.from_vertex_array(Point2D(0, 0), vertices, offsets, velocity=5)

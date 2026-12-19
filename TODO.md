@@ -44,7 +44,7 @@ with an evaluation after every layer capture; a camera live feed; a core that a 
 | 10 | Core ready for a GUI | T96, T97, T183–T188, T200 | T185 waits for the result of T183; axis rule below |
 | 11 | Standard test prints (PTD-01), **priority** (decision D7 of `TEST_PRINT_PTD01.md`) | T136–T161, T163 (done; T148/T149 open), T162 (in progress, T164), T164 | T148 before T149 |
 | 12 | System GUI version 0 (F15) | T191–T199 | T191 approved by the maintainer; needs T97, T184, T186 and OffAxisHolo L10 (`nfqt`) |
-| 13 | Z-following slicing for height maps (maintainer request 2026-12-19, implement now; `docs/design/Z_FOLLOWING_SLICING.md`, approved 2026-12-19 except Z5b) | T274 (partial, rest T278), T275–T279 (T266–T273 done) | T275 / T278 (lab) before T276 |
+| 13 | Z-following slicing for height maps (maintainer request 2026-12-19, implement now; `docs/design/Z_FOLLOWING_SLICING.md`, approved 2026-12-19 except Z5b) | T274 (partial, rest T278), T275, T276, T278 (T266–T273, T277, T279 done) | T275 / T278 (lab) before T276 |
 | B | Backlog (from T19 `todo_notes.md`, lab checks, follow-ups) | T67, T69, T109, T111, T112, T114, T215 → T165, T218, T166, T167, T219, T223; maintainer requests of 2026-12-02: T201–T204 (high), T206 (in progress); T207, T208 | T201 approved before T203 |
 
 Phases 6, 9 and 10 are independent of each other. Phase 7 can start with T82, T83 and T85 before
@@ -354,16 +354,6 @@ defaults; afterwards path-optimised hatching (T276). The existing modes of `Heig
     ordering with the time model incl. Z; measured basis from T275) is approved; the implementation todos are
     added.
 
-- [ ] T277: Build z-following paths from arrays, not one `Point3D` per vertex (found during T274) [phase: 13]
-  - Priority: high
-  - Size: M
-  - Depends on: T273
-  - Observed: `statistics()` of an 800 × 800 px DOE takes 30–110 s, nearly all of it in `raster_paths` creating
-    `Point3D` objects and in `IFOV_PolyLines` formatting them (`Z_FOLLOWING_SLICING.md` §9a); a 1 × 1 mm DOE at
-    0.25 µm would take tens of minutes for the statistics and again for the programs.
-  - Done when: `raster_paths` returns (M, 3) arrays and `IFOV_PolyLines` (or a sibling) writes them vectorised; the
-    programs stay byte-identical (golden case `height_map_ifov_63x`, T273 tests); `statistics()` of the 800 × 800 px
-    synthetic DOE of §9a takes < 10 s on the development PC (measured before / after in WORKLOG).
 - [ ] T278: Statistics of the real DOE PNG in z-following mode (follow-up of T274) [phase: 13]
   - Priority: high
   - Size: S
@@ -371,16 +361,6 @@ defaults; afterwards path-optimised hatching (T276). The existing modes of `Heig
   - Done when: `python main_PNG.py --preview` with `SLICING_MODE = "z_following"` (band and surface, `MAX_SLOPE`
     "auto" and None) ran on the lab PC; layers, program lines, split parts and estimated time against uniform
     0.1 µm are recorded in WORKLOG and in `Z_FOLLOWING_SLICING.md` §9a.
-- [ ] T279: Count jumps in the z-following statistics (found during T274) [phase: 13]
-  - Priority: medium
-  - Size: S
-  - Depends on: T273
-  - Observed: `statistics()` counts writing time only (as for the other modes), but `split` at steep zones turns
-    almost every pixel into its own path, so the jumps between paths grow and the time saving shown is too high
-    (`Z_FOLLOWING_SLICING.md` §9a).
-  - Done when: `statistics()` reports paths, jumps and an estimated jump time per layer for every mode (IFOV
-    jump model from `time_estimate`, stated in the docstring), and `uniform_comparison.time_ratio` includes them;
-    tests with stated tolerances.
 
 ### Phase B — Backlog (from T19 `todo_notes.md`, lab checks, follow-ups)
 
@@ -729,6 +709,8 @@ defaults; afterwards path-optimised hatching (T276). The existing modes of `Heig
     (`surface_16bit.png`) are recorded in WORKLOG; `_system/OPERATION_CHANGES(.de).md` has an entry.
   - Status 2026-12-19: settings, preview, dry run and operator notes done (`88f32c9`); the statistics of the
     real DOE PNG need the lab PC → T278. Synthetic DOE numbers in `Z_FOLLOWING_SLICING.md` §9a.
+  - Status 2026-12-19 (later): `Z_FOLLOWING_SLICE_UM` makes switching the mode one line (`b65dd4e`); the
+    preview prints total time with jumps (T279). Still open: the real DOE (T278).
 - [ ] T200: Record the GUI decisions GUI-E1–E11 in the master plan [phase: 10]
   - Priority: medium
   - Size: S
@@ -861,6 +843,8 @@ defaults; afterwards path-optimised hatching (T276). The existing modes of `Heig
 
 ## Done
 
+- [x] T279: Count jumps in the z-following statistics (found during T274) — 2026-12-19 — every mode reports jumps and jump time per layer with the move model of `estimate_program_s` (checked layer by layer against it within 1e-9 s); `total_time_min`, and `time_ratio` on total times; synthetic 200 µm DOE: 13.8 → 9.95 min (band) — commits: `59b2f13`.
+- [x] T277: Build z-following paths from arrays (found during T274) — 2026-12-19 — whole layers at once (`zfollow.layer_paths`, batch Douglas–Peucker, vectorised serpentine, `IFOV_PolyLines.from_vertex_array`, blocks of lines below 1 GB); program text unchanged (two new z-following golden cases recorded with the new code pass with the old one); 800 × 800 px statistics 107 → 1.8 s; 2000 × 2000 px programs 33 s (uniform 85 s) — commits: `017e9b5`.
 - [x] T273: `HeightMap_IFOV(slicing_mode="z_following")` — 2026-12-19 — both methods (`band`, `surface`), `min_top_gap` required, layer kinds socket / bulk / surface with `bulk_power` / `power` and `surface_speed`, surface layers as 3D `IFOV_PolyLines`, `max_slope="auto"`, statistics with Z limit and uniform comparison, JSON round trip incl. old JSON, dry run on the dummy controller; existing modes and golden programs unchanged — commits: `f20e05f`.
 - [x] T272: Characterisation tests of `HeightMap_IFOV` before the change — 2026-12-19 — `test/test_aerobasic/test_height_map.py` pins uniform / adaptive / z_levels, segments, socket, statistics, JSON and PNG; golden case `height_map_ifov_63x` pins the program text; no code change — commits: `2d031ef`.
 - [x] T271: Core module `slicer/zfollow.py` — 2026-12-19 — pure NumPy (no shapely needed: own vertical Douglas–Peucker); design example exact for both methods, seeded invariants (gap ≤ Δ, top gap ≥ g, same exposures in both methods, band z range < max(p, g), K), ramp / split / hold, simplification tolerance, low columns — commits: `687246e`.

@@ -346,7 +346,8 @@ def test_statistics_compare_with_uniform_slicing():
     comparison = stats["uniform_comparison"]
     uniform = s.uniform_twin(0.1).statistics()
     assert comparison["layers"] == uniform["layers"] == 2 + 10  # same socket, 1 µm in 0.1 µm layers
-    assert comparison["time_ratio"] == pytest.approx(stats["writing_time_min"] / uniform["writing_time_min"])
+    # T279: the ratio compares writing + jump times
+    assert comparison["time_ratio"] == pytest.approx(stats["total_time_min"] / uniform["total_time_min"])
     assert comparison["time_ratio"] < 1
     assert "uniform_comparison" not in s.statistics(compare_slice_size=None)
     assert "vertices" not in structure().statistics()
@@ -361,3 +362,46 @@ def test_z_following_json_round_trip(method):
     for name in Z_FOLLOWING_JSON_KEYS:
         assert getattr(rebuilt, name) == getattr(s, name), name
     assert summary(rebuilt) == summary(s)
+
+
+def test_blocks_of_raster_lines_do_not_change_the_paths(monkeypatch):
+    # T277: large maps are rastered in blocks of lines; the serpentine parity runs across the blocks
+    from nanofactorysystem.aerobasic.programs.drawings import height_map as module
+
+    rng = np.random.default_rng(5)
+    heights = np.round(rng.uniform(0, 1.2, (23, 17)), 2)
+    heights[rng.random(heights.shape) < 0.1] = 0.0
+    s = zf_structure(height_map=heights, max_slope=0.2, steep_mode="hold")
+    params = s.zfollow_parameters()
+    for k in (1, len(s.structure_levels())):
+        exposure = s.layer_exposure(k)
+        for direction in (HatchingDirection.X, HatchingDirection.Y):
+            whole = s.raster_layer_vertices(exposure.z_um, direction, params)
+            monkeypatch.setattr(module, "RASTER_BLOCK_PIXELS", 40)  # 2 lines per block
+            blocks = s.raster_layer_vertices(exposure.z_um, direction, params)
+            monkeypatch.undo()
+            assert np.array_equal(whole[0], blocks[0]) and np.array_equal(whole[1], blocks[1])
+
+
+@pytest.mark.parametrize("kw", [
+    {},                                                                             # uniform
+    {"slicing_mode": "adaptive"},
+    {"slicing_mode": "z_following", "min_top_gap": 0.1, "slice_size": 0.35, "max_slope": "auto"},
+    {"slicing_mode": "z_following", "min_top_gap": 0.1, "slice_size": 0.35, "z_method": "surface",
+     "steep_mode": "hold", "surface_speed": 2.5, "alternating_hatch": True},
+])
+def test_statistics_time_equals_the_program_estimate(ifov_calibration, kw):
+    # T279: writing + jumps of every layer = estimate_program_s of its program (same move model), within 1e-9 s
+    from nanofactorysystem.time_estimate import estimate_program_s
+
+    rng = np.random.default_rng(279)
+    heights = np.round(rng.uniform(0, 1.2, (9, 11)), 2)
+    heights[rng.random(heights.shape) < 0.15] = 0.0
+    s = structure(height_map=heights, pixel_pitch=0.5, **kw)
+    stats = s.statistics(compare_slice_size=None)
+    texts = layer_texts(s)
+    assert len(texts) == len(stats["per_layer"])
+    for layer, text in zip(stats["per_layer"], texts):
+        writing = layer.get("time_s", layer["length_um"] / 1000 / (s.layer_speed(layer["kind"]) or 5.0))
+        assert estimate_program_s(text) == pytest.approx(writing + layer["jump_s"], abs=1e-9)
+    assert stats["total_time_min"] == pytest.approx(stats["writing_time_min"] + stats["jump_time_min"])

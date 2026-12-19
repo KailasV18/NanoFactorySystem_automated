@@ -186,9 +186,10 @@ class IFOV_PolyLines(IFOV_Lines):
     reference_point : Point2D or Point3D
         Structure-local reference (usually ``center + (0, 0, layer_z)``); the stage moves there first. Must be a
         ``Point3D`` if any path has Z.
-    polylines : list of list of Point2D or Point3D
+    polylines : list of (list of Point2D / Point3D, or np.ndarray)
         One list per path, at least 2 vertices; within one path either all vertices are ``Point3D`` (the path
-        moves Z) or none is. Closed paths do not repeat their first vertex at the end.
+        moves Z) or none is. A path may also be an (M, 2) or (M, 3) array of [x, y(, z)] in µm (T277: written
+        vectorised, the same text as the equivalent points). Closed paths do not repeat their first vertex.
     velocity : float
         Grating convention, see :class:`IFOV_Lines`.
     power : float, optional
@@ -217,6 +218,12 @@ class IFOV_PolyLines(IFOV_Lines):
         for i, path in enumerate(polylines):
             if len(path) < 2:
                 raise ValueError(f"polyline {i} needs at least 2 vertices, got {len(path)}")
+            if isinstance(path, np.ndarray):
+                if path.ndim != 2 or path.shape[1] not in (2, 3) or not np.all(np.isfinite(path)):
+                    raise ValueError(f"polyline {i}: an array path must be finite with shape (M, 2) or (M, 3), "
+                                     f"got {path.shape}")
+                self.follows_z.append(path.shape[1] == 3)
+                continue
             for point in path:
                 if not isinstance(point, Point2D):
                     raise TypeError(f"polyline {i} contains {type(point).__name__}; expected Point2D/Point3D")
@@ -240,6 +247,48 @@ class IFOV_PolyLines(IFOV_Lines):
         if writing_speed_mm_s is not None and writing_speed_mm_s <= 0:
             raise ValueError("writing_speed_mm_s must be positive")
         self.writing_speed_mm_s = writing_speed_mm_s
+        self.vertex_array: Optional[np.ndarray] = None
+        self.vertex_offsets: Optional[np.ndarray] = None
+
+    @classmethod
+    def from_vertex_array(cls, reference_point: Point2D | Point3D, vertices: np.ndarray, offsets: np.ndarray, *,
+                          velocity: float, power: Optional[float] = None,
+                          writing_speed_mm_s: Optional[float] = None) -> "IFOV_PolyLines":
+        """ Open paths stored one after the other in one array; written without a Python loop per path (T277).
+
+        Parameters
+        ----------
+        reference_point : Point2D or Point3D
+            As in the constructor (``Point3D`` for 3D vertices).
+        vertices : np.ndarray
+            (N, 2) [x, y] or (N, 3) [x, y, z] in µm relative to the reference point, finite.
+        offsets : np.ndarray
+            Path k is ``vertices[offsets[k]:offsets[k + 1]]``; every path has at least 2 vertices.
+        velocity, power, writing_speed_mm_s
+            As in the constructor.
+
+        Returns
+        -------
+        IFOV_PolyLines
+            Writes the same text as the constructor with the list of these paths.
+        """
+
+        vertices = np.asarray(vertices, dtype=float)
+        offsets = np.asarray(offsets, dtype=np.int64)
+        if vertices.ndim != 2 or vertices.shape[1] not in (2, 3) or not np.all(np.isfinite(vertices)):
+            raise ValueError(f"vertices must be finite with shape (N, 2) or (N, 3), got {vertices.shape}")
+        if len(offsets) < 2 or offsets[0] != 0 or offsets[-1] != len(vertices) or np.any(np.diff(offsets) < 2):
+            raise ValueError("offsets must run from 0 to len(vertices) with at least 2 vertices per path")
+        follows_z = vertices.shape[1] == 3
+        if follows_z and not isinstance(reference_point, Point3D):
+            raise TypeError("paths with Z need a Point3D reference point")
+        leaf = cls(reference_point, [vertices[offsets[0]:offsets[1]]], velocity=velocity, power=power,
+                   writing_speed_mm_s=writing_speed_mm_s)
+        n_paths = len(offsets) - 1
+        leaf.polylines = None  # the paths live in vertex_array / vertex_offsets
+        leaf.follows_z, leaf.closed = [follows_z] * n_paths, [False] * n_paths
+        leaf.vertex_array, leaf.vertex_offsets = vertices, offsets
+        return leaf
 
     def iterate_layers(self, coordinate_system: CoordinateSystem,
                        objective: str = "Zeiss 63x") -> Iterator[IFOV_AeroBasicProgram]:
@@ -262,8 +311,15 @@ class IFOV_PolyLines(IFOV_Lines):
         program.START_IFOV()
 
         # Body: one RAPID per path, then the laser stays on
-        for path, is_closed, follows_z in zip(self.polylines, self.closed, self.follows_z):
-            if follows_z:
+        if self.vertex_array is not None:
+            lines = self._array_path_lines(self.vertex_array, False, self.follows_z[0], coordinate_system)
+            for start in self.vertex_offsets[1:-1].tolist():  # the first line is a RAPID already
+                lines[start] = "RAPID" + lines[start][len("LINEAR"):]
+            program.lines += lines
+        for path, is_closed, follows_z in zip(self.polylines or [], self.closed, self.follows_z):
+            if isinstance(path, np.ndarray):
+                program.lines += self._array_path_lines(path, is_closed, follows_z, coordinate_system)
+            elif follows_z:
                 z0 = self.reference_point.Z
                 vertices = [(p.X, p.Y, z0 + p.Z) for p in path]
                 start = vertices[0]
@@ -282,6 +338,24 @@ class IFOV_PolyLines(IFOV_Lines):
 
         program.end_ifov_program()
         yield program
+
+    def _array_path_lines(self, path: np.ndarray, is_closed: bool, follows_z: bool,
+                          coordinate_system: CoordinateSystem) -> list[str]:
+        """ ``RAPID`` + ``LINEAR`` lines of one array path, computed as ``IFOV_AeroBasicProgram`` does per point
+        (Z = (reference.Z + z + z_function(0, 0)) · unit, A / B = x / y · unit), so the text is identical. """
+
+        unit = coordinate_system.unit.value
+        if is_closed:
+            path = np.vstack([path, path[:1]])
+        a = (path[:, 0] * unit).tolist()
+        b = (path[:, 1] * unit).tolist()
+        if follows_z:
+            z = (((self.reference_point.Z + path[:, 2]) + coordinate_system.z_function(0, 0)) * unit).tolist()
+            lines = [f"LINEAR Z{zi:.10f} A{ai:.10f} B{bi:.10f}" for zi, ai, bi in zip(z, a, b)]
+        else:
+            lines = [f"LINEAR A{ai:.10f} B{bi:.10f}" for ai, bi in zip(a, b)]
+        lines[0] = "RAPID" + lines[0][len("LINEAR"):]
+        return lines
 
 
 class _Lines(DrawableObject, ABC):

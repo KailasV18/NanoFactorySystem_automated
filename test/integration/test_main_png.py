@@ -121,8 +121,8 @@ def test_dry_run_without_substrate(main_png, tmp_path, monkeypatch):
 
 def test_z_following_settings(main_png, monkeypatch):
     # T274: SLICING_MODE = "z_following" passes the z-following block to HeightMap_IFOV
+    # switching the mode is the only change: SLICE_UM (0.5 here) stays the uniform layer height
     monkeypatch.setattr(main_png, "SLICING_MODE", "z_following")
-    monkeypatch.setattr(main_png, "SLICE_UM", 0.35)
     monkeypatch.setattr(main_png, "BULK_POWER_MW", 0.4)
     height_map = main_png.structure()
     assert height_map.is_z_following and height_map.slice_size == 0.35
@@ -143,7 +143,6 @@ def test_z_following_dry_run(main_png, tmp_path, monkeypatch):
     # T274: the whole experiment on simulated hardware with 3D surface layers
     monkeypatch.setattr(main_png, "SUBSTRATE_LABEL", None)
     monkeypatch.setattr(main_png, "SLICING_MODE", "z_following")
-    monkeypatch.setattr(main_png, "SLICE_UM", 0.35)
     folder = main_png.run(dry=True, workdir=tmp_path / "dry")
     store = ExperimentStore(folder)
     assert "block" in [s.name for s in store.read().structures]
