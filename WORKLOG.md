@@ -4660,3 +4660,25 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** none (documentation only). The commands, options, `# LAB:` names and API calls in the guide were checked against the scripts (`argparse` options, `PARAMETERS_FROM_LP4`, `calibrate_camera`, `CameraService.mode`, `--run-hardware`).
 - **Commits:** `a7c64cc` docs(guides): put every lab test into one list with status and recipes; bookkeeping in the following `docs(todo)` commit.
 - **Follow-ups:** T261–T264. The maintainer's answers: restarts work (no further restart check), the new-features check ran through, the 20x "highest range" rule (largest z) is as intended. `parametertest/common.py` still carries `RESIN = "IP-S"` as its lab value (pointed out in L5).
+
+### 2026-12-19 11:34 CET — [T266] Design of z-following slicing for height maps
+- **Status:** blocked (design written; waiting for the maintainer's approval, incl. the proposed items Z5a, Z5b, Z9)
+- **Changes:**
+  - `docs/design/Z_FOLLOWING_SLICING.md` (new): z-following mode of `HeightMap_IFOV`. Every column is exposed at least once per slicing distance, and the layer that finishes a column follows the design surface inside its band (A, B and Z move while the laser is on). Bulk layers stay flat and use `bulk_power`, and a plane closer than `min_top_gap` below a column's top is skipped. Also in the document: the maintainer's answers Z1–Z10 of 2026-12-19, the module layout (`slicer/zfollow.py`, `IFOV_PolyLines` moved to `lines.py` with 3D vertices), the lab checks LZ-1–LZ-3, the risks and the tests.
+  - `TODO.md`: phase 13 in the phase plan; open decision "T266 Z5a, Z5b, Z9"; decided row "Z1–Z10 (T266)"; new section "Phase 13" with T267–T276; T266 in "Blocked".
+  - `future_todo.md`: F48 (the mode in the tpp_slicer and for meshes), F49 (power changes inside a layer), F50 (grayscale calibration, the end goal).
+  - Outside the repository: `_system/TODO_SUMMARY(.de).md`, `_system/DECISIONS(.de).md`, `_system/ERRORS(.de).md` (NFS-E34).
+- **Tests:** none (documentation only). Checked while writing: `estimate_program_s` returns 10 s for an `IFOV_Lines` program with one line of length 100 in program units, i.e. it uses the 10 mm/s fallback instead of `F5` (→ T267).
+- **Commits:** `ef0c117` docs(design): design z-following slicing for height maps [T266]; bookkeeping in the following `docs(todo)` commit.
+- **Follow-ups:** T267–T276 (T267 and T272 do not depend on the approval); F48–F50. The branch starts from `main_HR` without the T265 commits of `feat/pt-print-cell-by-cell`: merging both may need a manual merge of `TODO.md` / `WORKLOG.md`.
+
+### 2026-12-19 11:55 CET — [T266] Design update: two methods, approval
+- **Status:** done (Z5b still proposed: default `low_columns="skip"`, open decision in `TODO.md`)
+- **Changes:**
+  - `docs/design/Z_FOLLOWING_SLICING.md`: the maintainer's two methods, `z_method="band"` (slicing dependence) and `"surface"` (surface following: flat planes, then one layer with every top; galvo may stay in place while Z finishes a step). Same exposures and layer count in both. Also: how to choose `min_top_gap`; Z5a (pitch Δ − g) and Z9 (`max_slope="auto"`) decided; new Z11 `steep_mode` split / hold; risks of the surface method; status approved 2026-12-19 except Z5b.
+  - `TODO.md`: phase-plan row, open decision reduced to Z5b, decided row Z1–Z11, T271 / T273 name both methods, T266 → Done.
+  - Outside the repository: `_system/DECISIONS(.de).md` §0 / §13, `_system/TODO_SUMMARY(.de).md`.
+- **Tests:** none (documentation only).
+- **Commits:** `c458180` docs(design): add the surface-following method, approve the design [T266]; bookkeeping in the following `docs(todo)` commit.
+- **Follow-ups:** Z5b (maintainer); T267–T274 next, T275 lab, T276 after T275.
+
