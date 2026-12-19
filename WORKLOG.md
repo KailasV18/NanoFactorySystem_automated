@@ -4847,3 +4847,13 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Commits:** `755634e` feat(slicer): add contour-following walk for z-following tops [T276]; integration in `26cba09`, `1f903ff`
 - **Follow-ups:** T276 (rest after T275).
 
+### 2026-12-19 16:26 CET — [T280] main_PNG: coarser, stronger bulk planes; power names in mW
+- **Status:** done
+- **Changes:**
+  - `mains/main_PNG.py`: `BULK_HATCH_UM = 0.5`, `BULK_POWER_mW = 0.35` (start value, lab check T275); `POWER_MW` → `POWER_mW`, `BULK_POWER_MW` → `BULK_POWER_mW` (maintainer: "MW" reads as megawatt); comments say the bulk power is absolute and also sets the socket power in z-following mode.
+  - `test/integration/test_main_png.py`: new names and values.
+  - Outside the repository: `_system/OPERATION_CHANGES(.de).md`.
+- **Tests:** `test/integration/test_main_png.py` incl. slow dry runs: 11 passed.
+- **Commits:** `c5617da` feat(main_PNG): coarser, stronger bulk planes; power names in mW [T280]
+- **Follow-ups:** other scripts still use `*_POWER_MW` (galvo_stage_check, new_features_check, power_switch_check, main_3D_model, parametertest/common, chain_hollow_rect): rename on request; T275 sets the bulk values.
+
