@@ -616,3 +616,43 @@ the decision session. **Every one of them must be discussed with the maintainer 
 - **Open questions:** Is the fringe visibility the final criterion, or the reconstruction quality (phase noise on the
   substrate)? Which tolerance around the optimum is acceptable? Does the optimum depend on the objective and the
   sample (resin vs. air after development)?
+
+## F48: Z-following slicing in the tpp_slicer and for general meshes
+- **Status:** noted by the maintainer, 2026-12-19 (T266, decision Z1: height maps first, later the tpp_slicer and
+  general use).
+- **Goal:** `Model3D_Slicer` and the tpp_slicer pipeline print z-following layers (`docs/design/Z_FOLLOWING_SLICING.md`)
+  for height maps and for meshes whose top surface is a height field.
+- **Context:** The core `aerobasic/slicer/zfollow.py` (T271) is pure NumPy and works on a height field. The IR
+  (`toolpath.PathElement`) already stores (M, 3) points, but z is dropped in the translator (`model3d.py` routes
+  2-point infill to the 2D `IFOV_Lines`), in `IFOV_PolyLines` before T268, and in the stitched slicer
+  (`stitching/slicer_tiles.clip_paths` keeps `[:, :2]`).
+- **Prerequisites:** T271, T273, T275.
+- **Watch out for:** the translator must route elements whose z is not constant to the 3D leaf; storage stores
+  multi-vertex elements one HDF5 group each (needs a compact form for many polylines); the optimiser may reverse
+  paths (Z lag) and must keep power runs together; the stitching cut must interpolate z at the cut point; a mesh
+  top surface must be checked to be a height field (ray casting from above).
+- **Open questions:** Which mesh structures need it? Is the expected height after each layer (T89 `LayerTarget`)
+  built from `zfollow.expected_height_after`?
+
+## F49: Power changes inside a layer
+- **Status:** noted by the maintainer, 2026-12-19 (T266, decision Z3: one power per layer first).
+- **Goal:** Inside a z-following layer, bulk parts are written with the bulk power and surface parts with the
+  surface power.
+- **Context:** Today a power change inside a program needs `WAIT MOVEDONE` before `$AO` (T265, T148): it stops the
+  motion and can leave a mark. Grouping by power gives at most two IFOV blocks per layer (all bulk paths, then all
+  surface paths); per vertex it would need position-synchronised analog output.
+- **Prerequisites:** T148, T275, T276.
+- **Watch out for:** the attenuator speed (T148); paths that cross from bulk to surface must be split.
+- **Open questions:** Does the quality gain justify the extra blocks and stops?
+
+## F50: Grayscale calibration of z-following layers
+- **Status:** noted by the maintainer, 2026-12-19 (T266: the end goal of the z-following mode).
+- **Goal:** The printed height matches the design height within a stated tolerance: the height error as a function
+  of the top gap (t − last plane), the power and the slope is measured and corrects t before slicing.
+- **Context:** Z-following layers (T273) have no voxel model on purpose. The in-situ DHM measures the height after
+  every layer (T89 layer targets, T90 evaluation hook, MIRA `evaluate_layer`), which gives the data for a
+  correction table.
+- **Prerequisites:** T275, T276, T89, T90.
+- **Watch out for:** dose accumulation depends on the gap and the order of the paths; the correction must not
+  push a gap above Δ.
+- **Open questions:** Correction per material and objective? How many calibration prints, and which patterns?
