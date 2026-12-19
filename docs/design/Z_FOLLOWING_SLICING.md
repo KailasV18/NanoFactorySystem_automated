@@ -241,8 +241,12 @@ HeightMap_IFOV(...,
 - `layers()` keeps its tuples for every mode: (kind, z, mask) with kind `socket` / `structure` for the existing
   modes and `socket` / `bulk` / `surface` for z-following layers (mask = pixels exposed in the layer, z = plane).
   Exposure heights are computed per layer when the program is built.
-- `statistics()` adds per layer the kind, plane, z range, paths, vertices, program lines, splits and estimated
-  time with the Z limit; in total a comparison with `uniform` at `compare_slice_size` (default 0.1 µm).
+- `statistics()` adds per layer the kind, plane, z range, paths, vertices and the time with the Z limit
+  (`time_s`, every move at least |dz| / `ZF`); in total `vertices`, `surface_layers` and `uniform_comparison`
+  (uniform slicing at `compare_slice_size`, default 0.1 µm, same socket: layers, length, time, `time_ratio`).
+- Socket and bulk layers are flat `IFOV_Lines` programs as today (at `bulk_power`); only surface layers are 3D
+  `IFOV_PolyLines` programs. Without a socket a flat bottom layer at z = 0 comes first, as in the other modes.
+- `height_map.py` imports `slicer.zfollow` only in this mode (the `slicer` package loads trimesh and shapely).
 
 ### 5.3 3D paths in `IFOV_PolyLines`
 
@@ -281,9 +285,9 @@ Between two neighbouring vertices with |Δz| / Δs > `max_slope`:
 
 ### 6.3 Simplification
 
-Each path is simplified so that no vertical deviation exceeds `z_tolerance`: Douglas–Peucker on (s, z·K) with a
-large K, so the perpendicular distance is the vertical distance; vectorised with `shapely.simplify`. A flat run
-collapses to its two end points, i.e. to today's segment. `hold` steps are kept. The number of program lines is
+Each path is simplified so that no vertical deviation exceeds `z_tolerance`: Douglas–Peucker with the vertical
+distance to the chord (`zfollow.simplify_path`, NumPy, no shapely). A flat run collapses to its two end points, i.e.
+to today's segment. `hold` steps are kept. The number of program lines is
 reported by `statistics()` because it decides loading time and the number of split parts.
 
 ### 6.4 Direction
