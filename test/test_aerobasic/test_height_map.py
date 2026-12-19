@@ -22,8 +22,9 @@ OLD_JSON_KEYS = [
     "height_map", "height_per_gray_value", "max_levels", "min_segment_length", "objective", "origin",
     "pixel_pitch", "png_sha256", "power", "serpentine", "slice_size", "socket_hatch_size", "socket_height",
     "socket_slice_size", "velocity", "z_levels"]
-Z_FOLLOWING_JSON_KEYS = ["slicing_mode", "z_method", "min_top_gap", "top_offset", "bulk_power", "surface_speed",
-                         "z_tolerance", "max_slope", "steep_mode", "low_columns"]
+Z_FOLLOWING_JSON_KEYS = ["slicing_mode", "z_method", "min_top_gap", "z_step", "top_offset", "bulk_power",
+                         "surface_speed", "z_tolerance", "max_slope", "steep_mode", "low_columns", "path_mode",
+                         "bulk_hatch"]
 
 
 def structure(**kw):
@@ -175,17 +176,19 @@ def test_invalid_input():
 from nanofactorysystem.aerobasic.programs.drawings.lines import IFOV_Z_SPEED_MM_S  # noqa: E402
 from nanofactorysystem.devices.coordinate_system import CoordinateSystem, DropDirection, Unit  # noqa: E402
 
-# Design §3.4: Δ = 0.35, g = 0.1, p = 0.25; one row per column height, two raster lines
-EXAMPLE = np.array([[0.08, 0.30, 0.58, 0.62, 1.00]] * 2)
+# Design §3.4: Δ = 0.35, g = 0.1, s = 0.05; one column per case, two raster lines (rows).
+# Tops 0.05 (lower than g), 0.30, 0.40 (plane 0.35 skipped), 0.60, 1.00, 0.70 (= plane 0.70)
+NAN = np.nan
+EXAMPLE = np.array([[0.04, 0.30, 0.38, 0.62, 1.00, 0.70]] * 2)
 
 
 def zf_structure(**kw):
     kw.setdefault("slice_size", 0.35)
     kw.setdefault("min_top_gap", 0.1)
+    kw.setdefault("z_step", 0.05)
     kw.setdefault("power", 1.0)
     kw.setdefault("max_slope", None)
     kw.setdefault("height_map", EXAMPLE)
-    kw.setdefault("low_columns", "skip")  # expected values below were derived with skipped low columns
     return structure(slicing_mode="z_following", **kw)
 
 
@@ -204,50 +207,46 @@ def test_z_following_needs_the_minimum_top_gap():
         zf_structure(max_slope="fast")
     with pytest.raises(ValueError, match="method"):
         zf_structure(z_method="skin")
+    with pytest.raises(ValueError, match="multiple"):
+        zf_structure(z_step=0.04)
+    with pytest.raises(ValueError, match="path_mode"):
+        zf_structure(path_mode="spiral")
     assert structure(slicing_mode="adaptive").adaptive_slicing
 
 
-@pytest.mark.parametrize("method, kinds, masks", [
-    ("band", ["surface"] * 4, [[0, 1, 1, 1, 1], [0, 0, 1, 1, 1], [0, 0, 0, 1, 1], [0, 0, 0, 0, 1]]),
-    ("surface", ["bulk"] * 3 + ["surface"], [[0, 0, 1, 1, 1], [0, 0, 0, 1, 1], [0, 0, 0, 0, 1], [0, 1, 1, 1, 1]]),
+@pytest.mark.parametrize("method, layers", [
+    # socket 0.5 µm at Δ = 0.35: socket layers at 0 and 0.5; layer 0 has no plane of its own (the socket top)
+    ("band", [("surface", 0.5, [1, 1, 0, 0, 0, 0]),
+              ("bulk", 0.85, [0, 0, 0, 1, 1, 1]), ("surface", 0.85, [0, 0, 1, 1, 0, 0]),
+              ("bulk", 1.2, [0, 0, 0, 0, 1, 1]), ("surface", 1.2, [0, 0, 0, 0, 1, 0])]),
+    ("surface", [("bulk", 0.85, [0, 0, 0, 1, 1, 1]),
+                 ("bulk", 1.2, [0, 0, 0, 0, 1, 1]), ("surface", 1.2, [1, 1, 1, 1, 1, 0])]),
 ])
-def test_z_following_layers(method, kinds, masks):
+def test_z_following_layers(method, layers):
     s = zf_structure(z_method=method)
-    layers = s.layers()
-    assert [kind for kind, _, _ in layers] == ["socket", "socket"] + kinds  # socket 0.5 µm at Δ = 0.35: 2 layers
-    assert [z for _, z, _ in layers] == pytest.approx([0.0, 0.5, 0.75, 1.0, 1.25, 1.5])
-    assert [mask[0].astype(int).tolist() for _, _, mask in layers[2:]] == masks
-    assert s.structure_levels() == pytest.approx([0.25, 0.5, 0.75, 1.0])
+    found = s.layers()
+    assert [(kind, z) for kind, z, _ in found[:2]] == [("socket", 0.0), ("socket", 0.5)]
+    assert [(kind, round(z, 9), mask[0].astype(int).tolist()) for kind, z, mask in found[2:]] == layers
+    assert s.structure_levels() == pytest.approx([0.35, 0.70])
 
 
 def test_z_following_without_socket_starts_with_a_flat_bottom_layer():
+    # the column of 0.05 gets no bottom plane: its top is its only exposure (Z5b, no double exposure < g)
     s = zf_structure(socket_height=0.0)
-    kind, z, mask = s.layers()[0]
-    assert (kind, z, mask[0].astype(int).tolist()) == ("bulk", 0.0, [0, 1, 1, 1, 1])
-    assert len(s.layers()) == 5
+    assert [(kind, round(z, 9), mask[0].astype(int).tolist()) for kind, z, mask in s.layers()[:2]] == \
+           [("bulk", 0.0, [0, 1, 1, 1, 1, 1]), ("surface", 0.0, [1, 1, 0, 0, 0, 0])]
+    np.testing.assert_allclose(s.layer_exposure(0).top_um[0], [0.05, 0.30, NAN, NAN, NAN, NAN])
+    assert len(s.layers()) == 6
 
 
 def test_low_columns_default_is_print():
     """ Decision Z5b: ``HeightMap_IFOV`` prints columns lower than ``min_top_gap`` by default. """
 
-    s = structure(slicing_mode="z_following", slice_size=0.35, min_top_gap=0.1, power=1.0, max_slope=None,
-                  height_map=EXAMPLE)
+    s = zf_structure()
     assert s.low_columns == "print"
     assert s.zfollow_parameters().low_columns == "print"
-
-
-def test_low_columns_without_socket_are_exposed_once():
-    # Z5b: no flat bottom layer under a column lower than g, its top at 0.08 is its only exposure
-    s = zf_structure(low_columns="print", socket_height=0.0)
-    kind, z, bottom = s.layers()[0]
-    assert (kind, z, bottom[0].astype(int).tolist()) == ("bulk", 0.0, [0, 1, 1, 1, 1])
-    assert s.layer_exposure(1).z_um[0][0] == pytest.approx(0.08)
-
-
-def test_low_columns_print():
-    s = zf_structure(low_columns="print")
-    assert s.layers()[2][2][0].astype(int).tolist() == [1, 1, 1, 1, 1]
-    np.testing.assert_allclose(s.layer_exposure(1).z_um[0], [0.08, 0.30, 0.25, 0.25, 0.25])
+    skip = zf_structure(low_columns="skip")
+    assert skip.layers()[2][2][0].astype(int).tolist() == [0, 1, 0, 0, 0, 0]
 
 
 def test_powers_and_speeds_per_kind():
@@ -255,6 +254,15 @@ def test_powers_and_speeds_per_kind():
     assert [s.layer_power(kind) for kind in ("socket", "bulk", "surface")] == [2.0, 2.0, 1.0]
     assert [s.layer_speed(kind) for kind in ("socket", "bulk", "surface")] == [None, None, 2.5]
     assert structure(bulk_power=None).layer_power("socket") == 1.0
+
+
+def test_bulk_hatch_applies_to_the_flat_planes_only():
+    s = zf_structure(bulk_hatch=2.0)
+    lines = {(layer["kind"], round(layer["z_um"], 9)): layer["lines"]
+             for layer in s.statistics(compare_slice_size=None)["per_layer"]}
+    assert lines[("bulk", 0.85)] == 1 and lines[("socket", 0.0)] == 2  # 2 rows: one line at 2 µm
+    with pytest.raises(ValueError, match="bulk_hatch"):
+        zf_structure(bulk_hatch=0)
 
 
 def test_max_slope_auto_follows_the_writing_speed():
@@ -271,28 +279,46 @@ def path_tuples(paths):
 
 
 def test_raster_paths_follow_the_tops_relative_to_the_plane():
-    s = zf_structure(z_method="surface", serpentine=True)
-    exposure = s.layer_exposure(4)
-    paths = s.raster_paths(exposure.z_um, HatchingDirection.Y, s.zfollow_parameters(),
+    s = zf_structure(serpentine=True)
+    exposure = s.layer_exposure(1)
+    paths = s.raster_paths(exposure.top_um, HatchingDirection.Y, s.zfollow_parameters(),
                            z_reference=exposure.plane_um)
-    first = [(-1.5, -0.5, -0.7), (-1.0, -0.5, -0.7), (0.0, -0.5, -0.42), (1.0, -0.5, -0.38), (2.0, -0.5, 0.0),
-             (2.5, -0.5, 0.0)]
+    # tops 0.40 and 0.60 at x = −0.5 and 0.5 (0.05 and 0.25 above the plane 0.35), ramp between the centres
+    first = [(-1.0, -0.5, 0.05), (-0.5, -0.5, 0.05), (0.5, -0.5, 0.25), (1.0, -0.5, 0.25)]
     assert path_tuples(paths) == [first, [(x, 0.5, z) for x, _, z in reversed(first)]]
 
 
 def test_steep_steps_split_the_path():
-    s = zf_structure(z_method="surface", max_slope=0.2)
-    exposure = s.layer_exposure(4)
-    paths = s.raster_paths(exposure.z_um, HatchingDirection.X, s.zfollow_parameters(),
+    s = zf_structure(max_slope=0.15)
+    exposure = s.layer_exposure(1)
+    paths = s.raster_paths(exposure.top_um, HatchingDirection.Y, s.zfollow_parameters(),
                            z_reference=exposure.plane_um)
-    assert len(paths) == 4  # flat columns: one path per column, no step along y
-    assert all(len(path) == 2 and path[0].Z == path[1].Z for path in paths)
-    paths = s.raster_paths(exposure.z_um, HatchingDirection.Y, s.zfollow_parameters(),
-                           z_reference=exposure.plane_um)
-    # 0.30 | 0.58 → 0.62 (slope 0.04, ramps) | 1.00: the steps 0.28 and 0.38 per µm split, per line
-    assert [len(path) for path in paths] == [2, 4, 2] * 2
-    assert path_tuples(paths)[1] == [(-0.5, -0.5, -0.42), (0.0, -0.5, -0.42), (1.0, -0.5, -0.38),
-                                     (1.5, -0.5, -0.38)]
+    # the step of 0.2 µm over 1 µm is steeper than 0.15: the path ends at the pixel edge x = 0
+    assert path_tuples(paths)[:2] == [[(-1.0, -0.5, 0.05), (0.0, -0.5, 0.05)], [(0.0, -0.5, 0.25), (1.0, -0.5, 0.25)]]
+    assert len(paths) == 4
+
+
+def test_contour_mode_writes_every_top_once():
+    s = zf_structure(path_mode="contour", max_slope=0.2)
+    for k in range(3):
+        exposure = s.layer_exposure(k)
+        vertices, offsets = s.contour_layer_vertices(exposure.top_um, s.zfollow_parameters(),
+                                                     z_reference=exposure.plane_um)
+        written = set()
+        for a, b in zip(offsets[:-1], offsets[1:]):
+            path = vertices[a:b]
+            if len(path) == 2 and path[0, 1] == path[1, 1] and abs(path[1, 0] - path[0, 0] - 1.0) < 1e-9:
+                points = [(path[0] + path[1]) / 2]  # a single pixel written across its cell
+            else:
+                points = []
+                for p, q in zip(path[:-1], path[1:]):
+                    n = int(round(max(abs(q[0] - p[0]), abs(q[1] - p[1]))))
+                    points += [p + (q - p) * i / n for i in range(n + 1)]
+            for x, y, z in points:
+                written.add((round(x, 9), round(y, 9), round(z + exposure.plane_um, 9)))
+        rows, cols = np.nonzero(exposure.tops)
+        expected = {(round(c - 2.5, 9), round(0.5 - r, 9), round(exposure.top_um[r, c], 9)) for r, c in zip(rows, cols)}
+        assert written == expected
 
 
 def coordinate_system():
@@ -314,24 +340,29 @@ def layer_texts(s):
     return [program.to_text(add_timestamp=False) for program in s.iterate_layers(coordinate_system())]
 
 
-def test_programs_write_the_exposure_heights(ifov_calibration):
-    s = zf_structure(z_method="band", bulk_power=2.0, surface_speed=2.5)
+@pytest.mark.parametrize("path_mode", ["raster", "contour"])
+def test_programs_write_the_exposure_heights(ifov_calibration, path_mode):
+    s = zf_structure(z_method="band", bulk_power=2.0, surface_speed=2.5, path_mode=path_mode)
     texts = layer_texts(s)
-    assert len(texts) == 6
+    assert len(texts) == 7
     assert "' Power set to 2.0 mW" in texts[0] and "F5\n" in texts[0]
-    assert "' Power set to 1.0 mW" in texts[2] and "F2.5\n" in texts[2] and "AF2.5\n" in texts[2]
-    assert "(surface), z = 0.7500 um, 2 paths" in texts[2]
+    assert "' Power set to 2.0 mW" in texts[3] and "(bulk), z = 0.8500 um" in texts[3]
+    assert "' Power set to 1.0 mW" in texts[4] and "F2.5\n" in texts[4] and "AF2.5\n" in texts[4]
+    assert "(surface), z = 0.8500 um" in texts[4]
     socket_top_mm = (20000.0 - 1.0 + 0.5) / 1000
-    for k, text in enumerate(texts[2:], start=1):
+    for (kind, _, _), k, text in zip(s.layers()[2:], s._layer_numbers[2:], texts[2:]):
+        if kind != "surface":
+            continue
         moves = [line for line in text.splitlines() if line.startswith(("LINEAR", "RAPID Z"))]
         assert all(" A" in line and " B" in line for line in moves)
         heights_um = {round((float(line.split("Z")[1].split()[0]) - socket_top_mm) * 1000, 6) for line in moves}
-        expected = set(np.round(s.layer_exposure(k).z_um[np.isfinite(s.layer_exposure(k).z_um)], 6))
-        assert heights_um == expected
+        tops = s.layer_exposure(k).top_um
+        assert heights_um == set(np.round(tops[np.isfinite(tops)], 6))
 
 
 def test_programs_of_the_existing_modes_are_unchanged_by_the_new_fields(ifov_calibration):
-    assert layer_texts(structure()) == layer_texts(structure(z_method="surface", steep_mode="hold"))
+    assert layer_texts(structure()) == layer_texts(structure(z_method="surface", steep_mode="hold",
+                                                             path_mode="contour", bulk_hatch=2.0, z_step=0.05))
 
 
 def test_dry_run_on_the_dummy_controller(ifov_calibration):
@@ -352,10 +383,10 @@ def test_dry_run_on_the_dummy_controller(ifov_calibration):
 def test_statistics_compare_with_uniform_slicing():
     s = zf_structure(z_method="band")
     stats = s.statistics()
-    assert (stats["layers"], stats["socket_layers"], stats["surface_layers"]) == (6, 2, 4)
+    assert (stats["layers"], stats["socket_layers"], stats["surface_layers"]) == (7, 2, 3)
     surface = [layer for layer in stats["per_layer"] if layer["kind"] == "surface"]
-    # band: plane and tops of one layer lie within max(p, g) = 0.25
-    assert [layer["z_range_um"] for layer in surface] == pytest.approx([0.05, 0.08, 0.13, 0.0])
+    # band: the tops of a layer lie 0 … Δ − s above its plane
+    assert [layer["z_range_um"] for layer in surface] == pytest.approx([0.25, 0.20, 0.0])
     assert stats["vertices"] == sum(layer["vertices"] for layer in stats["per_layer"])
     # every move takes at least |dz| / Z speed; flat layers length / writing speed
     socket = stats["per_layer"][0]
@@ -374,7 +405,7 @@ def test_statistics_compare_with_uniform_slicing():
 @pytest.mark.parametrize("method", ["band", "surface"])
 def test_z_following_json_round_trip(method):
     s = zf_structure(z_method=method, bulk_power=2.0, surface_speed=2.5, top_offset=0.02, max_slope="auto",
-                     steep_mode="hold", low_columns="print", z_tolerance=0.01)
+                     steep_mode="hold", low_columns="skip", z_tolerance=0.01, path_mode="contour", bulk_hatch=0.5)
     data = json.loads(json.dumps(s.to_json()))
     rebuilt = structure_from_json(data)
     for name in Z_FOLLOWING_JSON_KEYS:
@@ -389,14 +420,14 @@ def test_blocks_of_raster_lines_do_not_change_the_paths(monkeypatch):
     rng = np.random.default_rng(5)
     heights = np.round(rng.uniform(0, 1.2, (23, 17)), 2)
     heights[rng.random(heights.shape) < 0.1] = 0.0
-    s = zf_structure(height_map=heights, max_slope=0.2, steep_mode="hold")
+    s = zf_structure(height_map=heights, max_slope=0.2, steep_mode="hold", z_step=None)
     params = s.zfollow_parameters()
-    for k in (1, len(s.structure_levels())):
+    for k in (0, len(s.structure_levels())):
         exposure = s.layer_exposure(k)
         for direction in (HatchingDirection.X, HatchingDirection.Y):
-            whole = s.raster_layer_vertices(exposure.z_um, direction, params)
+            whole = s.raster_layer_vertices(exposure.top_um, direction, params)
             monkeypatch.setattr(module, "RASTER_BLOCK_PIXELS", 40)  # 2 lines per block
-            blocks = s.raster_layer_vertices(exposure.z_um, direction, params)
+            blocks = s.raster_layer_vertices(exposure.top_um, direction, params)
             monkeypatch.undo()
             assert np.array_equal(whole[0], blocks[0]) and np.array_equal(whole[1], blocks[1])
 
@@ -407,6 +438,8 @@ def test_blocks_of_raster_lines_do_not_change_the_paths(monkeypatch):
     {"slicing_mode": "z_following", "min_top_gap": 0.1, "slice_size": 0.35, "max_slope": "auto"},
     {"slicing_mode": "z_following", "min_top_gap": 0.1, "slice_size": 0.35, "z_method": "surface",
      "steep_mode": "hold", "surface_speed": 2.5, "alternating_hatch": True},
+    {"slicing_mode": "z_following", "min_top_gap": 0.1, "slice_size": 0.35, "z_step": 0.05, "max_slope": "auto",
+     "path_mode": "contour", "bulk_hatch": 1.0},
 ])
 def test_statistics_time_equals_the_program_estimate(ifov_calibration, kw):
     # T279: writing + jumps of every layer = estimate_program_s of its program (same move model), within 1e-9 s

@@ -1,23 +1,26 @@
-"""Z-following slicing of height maps (T271, design ``docs/design/Z_FOLLOWING_SLICING.md``).
+"""Z-following slicing of height maps (T266, design ``docs/design/Z_FOLLOWING_SLICING.md``).
 
 Pure NumPy, no IFOV and no I/O; all lengths in µm, heights relative to the socket top.
 
-Every printed column (pixel) with top height t is exposed
+The structure is cut into layers of the slicing distance Δ: layer k (k = 0, 1, …) has its plane at z_k = k·Δ.
+A column (pixel) of height h is solid below its top, so it is exposed
 
-* in the planes z_k = k·p (k ≥ 1, p = Δ − g) for which t − z_k ≥ g (flat bulk), and
-* once at its top t,
+* flat in every plane z_k ≤ t (the bulk), with t = h − top_offset rounded to the height step s, and
+* once at its top t, in the layer j = ⌊t / Δ⌋ that holds it, at the offset o = t − z_j ∈ {0, s, …, Δ − s}
+  above the plane (at most Δ/s height levels per layer, Z moves at most Δ − s inside a layer).
 
-so two exposures of a column are never more than the slicing distance Δ apart and the top is never closer than
-the minimum top gap g to the exposure below it. Two methods decide which layer writes the top:
+The minimum top gap g only prevents a double exposure: if the top lies less than g above the plane of its layer
+(0 < o < g), that one plane is skipped for the column; all planes below it are exposed. A top with o = 0 is the
+plane itself. So consecutive exposures of a column are at least g and less than Δ + g apart.
 
-* ``"band"`` (slicing dependence): layer k writes its plane and the tops of the columns whose top lies in its
-  band, z_(k−1) + g ≤ t < z_k + g; Z moves less than max(p, g) inside a layer (layer 1 with
-  ``low_columns="print"``: less than Δ, it also writes the tops 0 < t < g).
-* ``"surface"`` (surface following): layers 1 … K − 1 write only their planes; layer K writes every top.
+Two methods decide when the tops are written:
 
-Both methods use K = ⌊(t_max − g) / p⌋ + 1 layers. :func:`line_paths` turns the exposure heights of one raster
-line into laser-on paths (vertices at the pixel centres, ramps between them, split or hold above ``max_slope``,
-simplified to a vertical tolerance).
+* ``"band"`` (slicing dependence): layer k writes its plane and then the tops it holds (z_k … z_k + Δ − s).
+* ``"surface"`` (surface following): the layers write only their planes; the last layer also writes every top.
+
+Both use K = ⌊t_max / Δ⌋ + 1 layers (0 … K − 1); layer 0 is the socket top (or, without a socket, the bottom
+plane). :func:`layer_paths` turns the exposure heights of raster lines into laser-on paths (vertices at the pixel
+centres, ramps between them, split or hold above ``max_slope``, simplified to a vertical tolerance).
 """
 from __future__ import annotations
 
@@ -27,15 +30,14 @@ from typing import Optional
 import numpy as np
 
 __all__ = ["METHODS", "STEEP_MODES", "LOW_COLUMNS", "ZFollowParameters", "LayerExposure", "top_heights",
-           "finishing_layer", "layer_count", "layer_exposure", "exposure_stack", "expected_height_after",
-           "line_paths", "layer_paths", "LayerPaths",
-           "simplify_path", "simplify_paths"]
+           "finishing_layer", "plane_skipped", "layer_count", "layer_exposure", "column_exposures",
+           "expected_height_after", "line_paths", "layer_paths", "LayerPaths", "simplify_path", "simplify_paths"]
 
 METHODS = ("band", "surface")
 STEEP_MODES = ("split", "hold")
 LOW_COLUMNS = ("skip", "print")
 
-#: Tolerance in µm for comparing heights with planes (floating point of k·p).
+#: Tolerance in µm for comparing heights with planes (floating point of k·Δ).
 EPS_UM = 1e-9
 
 
@@ -46,13 +48,17 @@ class ZFollowParameters:
     Parameters
     ----------
     slice_um : float
-        Slicing distance Δ: the largest unexposed height between two exposures of a column.
+        Slicing distance Δ: the distance of the planes (layer height).
     min_top_gap_um : float
-        Minimum top gap g, 0 ≤ g < Δ: a plane closer than g below the top of a column is skipped.
+        Minimum top gap g, 0 ≤ g < Δ: a top less than g above the plane of its layer replaces that plane
+        (no double exposure closer than g).
+    z_step_um : float, optional
+        Height step s of the tops inside a layer; Δ must be a whole multiple of s. None: tops at their exact
+        height (no rounding).
     method : {"band", "surface"}
-        Which layer writes the top of a column (module docstring).
+        When the tops are written (module docstring).
     top_offset_um : float
-        s: the top exposure lies this far below the design height.
+        The top exposure lies this far below the design height.
     z_tolerance_um : float
         Largest vertical deviation of a simplified path from the exposure heights at the pixel centres.
     max_slope : float, optional
@@ -61,13 +67,14 @@ class ZFollowParameters:
         ``"split"``: the path ends at the pixel edge and the next one starts there (Z moves with the laser
         off); ``"hold"``: the path stays at the pixel edge while Z moves (laser on).
     low_columns : {"skip", "print"}
-        Columns with 0 < t < g: written once at t in layer 1 (``"print"``, default, decision Z5b of
-        2026-12-19: g only prevents a second exposure closer than g, it is no lower limit of the structure)
-        or not printed (``"skip"``).
+        Columns with 0 < t < g: written once at t (``"print"``, default, decision Z5b of 2026-12-19: g only
+        prevents a second exposure closer than g, it is no lower limit of the structure) or not printed
+        (``"skip"``).
     """
 
     slice_um: float
     min_top_gap_um: float
+    z_step_um: Optional[float] = None
     method: str = "band"
     top_offset_um: float = 0.0
     z_tolerance_um: float = 0.005
@@ -80,6 +87,13 @@ class ZFollowParameters:
             raise ValueError(f"slice_um must be > 0, got {self.slice_um}")
         if not 0 <= self.min_top_gap_um < self.slice_um:
             raise ValueError(f"min_top_gap_um must be in [0, slice_um), got {self.min_top_gap_um}")
+        if self.z_step_um is not None:
+            if not 0 < self.z_step_um <= self.slice_um:
+                raise ValueError(f"z_step_um must be in (0, slice_um], got {self.z_step_um}")
+            ratio = self.slice_um / self.z_step_um
+            if abs(ratio - round(ratio)) > 1e-6:
+                raise ValueError(f"slice_um ({self.slice_um}) must be a whole multiple of z_step_um "
+                                 f"({self.z_step_um})")
         if self.method not in METHODS:
             raise ValueError(f"method must be one of {METHODS}, got {self.method!r}")
         if self.z_tolerance_um < 0:
@@ -93,9 +107,15 @@ class ZFollowParameters:
 
     @property
     def pitch_um(self) -> float:
-        """ Plane pitch p = Δ − g in µm. """
+        """ Plane pitch in µm: the slicing distance Δ. """
 
-        return self.slice_um - self.min_top_gap_um
+        return self.slice_um
+
+    @property
+    def levels_per_layer(self) -> Optional[int]:
+        """ Height levels of the tops per layer, Δ / s (None without a height step). """
+
+        return None if self.z_step_um is None else int(round(self.slice_um / self.z_step_um))
 
 
 @dataclass(frozen=True)
@@ -105,35 +125,43 @@ class LayerExposure:
     Attributes
     ----------
     index : int
-        Layer number k, 1 … K.
+        Layer number k, 0 … K − 1.
     plane_um : float
-        Plane z_k = k·p in µm.
-    z_um : np.ndarray
-        Exposure height per pixel in µm (shape of the height map), NaN = not exposed in this layer.
-    tops : np.ndarray
-        Boolean per pixel: the top of the column is exposed in this layer.
+        Plane z_k = k·Δ in µm.
+    plane : np.ndarray
+        Boolean per pixel: exposed flat in the plane.
+    top_um : np.ndarray
+        Height of the top exposure per pixel in µm (shape of the height map), NaN = no top in this layer.
     """
 
     index: int
     plane_um: float
-    z_um: np.ndarray
-    tops: np.ndarray
+    plane: np.ndarray
+    top_um: np.ndarray
+
+    @property
+    def tops(self) -> np.ndarray:
+        """ Boolean per pixel: the top of the column is written in this layer. """
+
+        return np.isfinite(self.top_um)
 
     @property
     def is_surface(self) -> bool:
-        """ True if the layer writes at least one top (a surface layer, design §3.5). """
+        """ True if the layer writes at least one top. """
 
         return bool(self.tops.any())
 
     @property
     def mask(self) -> np.ndarray:
-        """ Boolean per pixel: exposed in this layer. """
+        """ Boolean per pixel: exposed in this layer (plane or top). """
 
-        return np.isfinite(self.z_um)
+        return self.plane | self.tops
 
 
 def top_heights(height_map_um: np.ndarray, params: ZFollowParameters) -> np.ndarray:
-    """ Height t = h − s of the top exposure per column, NaN where the column is not printed.
+    """ Height t of the top exposure per column, NaN where the column is not printed.
+
+    t = h − s_top, rounded to the nearest multiple of the height step if ``z_step_um`` is set.
 
     Parameters
     ----------
@@ -148,6 +176,8 @@ def top_heights(height_map_um: np.ndarray, params: ZFollowParameters) -> np.ndar
     """
 
     t = np.asarray(height_map_um, dtype=float) - params.top_offset_um
+    if params.z_step_um is not None:
+        t = np.round(t / params.z_step_um) * params.z_step_um
     printed = t > EPS_UM
     if params.low_columns == "skip":
         printed &= t >= params.min_top_gap_um - EPS_UM
@@ -155,27 +185,38 @@ def top_heights(height_map_um: np.ndarray, params: ZFollowParameters) -> np.ndar
 
 
 def finishing_layer(top_um: np.ndarray, params: ZFollowParameters) -> np.ndarray:
-    """ Layer number j that finishes each column with ``"band"`` (0 where not printed).
-
-    Planes 1 … j − 1 are exposed in the column (t − z_k ≥ g), its top lies in the band of layer j.
-    """
+    """ Layer number j = ⌊t / Δ⌋ that holds the top of each column (−1 where not printed). """
 
     t = np.asarray(top_um, dtype=float)
     finite = np.isfinite(t)
-    n_planes = np.floor((np.where(finite, t, 0.0) - params.min_top_gap_um) / params.pitch_um + EPS_UM)
-    return np.where(finite, np.maximum(n_planes, 0).astype(int) + 1, 0)
+    j = np.floor(np.where(finite, t, 0.0) / params.slice_um + EPS_UM).astype(int)
+    return np.where(finite, j, -1)
+
+
+def _offsets(top_um: np.ndarray, j: np.ndarray, params: ZFollowParameters) -> np.ndarray:
+    """ Offset o = t − j·Δ of the top above the plane of its layer (0 where not printed). """
+
+    return np.where(j >= 0, np.nan_to_num(top_um) - j * params.slice_um, 0.0)
+
+
+def plane_skipped(top_um: np.ndarray, params: ZFollowParameters) -> np.ndarray:
+    """ Boolean per column: the plane of the top's layer is skipped, because the top lies 0 < o < g above it. """
+
+    j = finishing_layer(top_um, params)
+    o = _offsets(top_um, j, params)
+    return (j >= 0) & (o > EPS_UM) & (o < params.min_top_gap_um - EPS_UM)
 
 
 def layer_count(top_um: np.ndarray, params: ZFollowParameters) -> int:
-    """ Number K of z-following layers (the same for both methods); 0 if no column is printed. """
+    """ Number K of z-following layers 0 … K − 1 (the same for both methods); 0 if no column is printed. """
 
     j = finishing_layer(top_um, params)
-    return int(j.max()) if j.size else 0
+    return int(j.max()) + 1 if j.size and j.max() >= 0 else 0
 
 
 def layer_exposure(top_um: np.ndarray, k: int, params: ZFollowParameters,
                    n_layers: Optional[int] = None) -> LayerExposure:
-    """ Exposure heights of layer k (1 … K).
+    """ Exposures of layer k (0 … K − 1).
 
     Parameters
     ----------
@@ -195,25 +236,37 @@ def layer_exposure(top_um: np.ndarray, k: int, params: ZFollowParameters,
     t = np.asarray(top_um, dtype=float)
     j = finishing_layer(t, params)
     n_layers = layer_count(t, params) if n_layers is None else n_layers
-    if not 1 <= k <= n_layers:
-        raise ValueError(f"layer {k} outside 1 … {n_layers}")
-    plane = k * params.pitch_um
-    planes = (j > 0) & (k < j)
+    if not 0 <= k < n_layers:
+        raise ValueError(f"layer {k} outside 0 … {n_layers - 1}")
+    o = _offsets(t, j, params)
+    has_top = (j >= 0) & (o > EPS_UM)                     # o = 0: the plane is the top
+    skipped = has_top & (o < params.min_top_gap_um - EPS_UM)
+    plane = (j > k) | ((j == k) & ~skipped)
     if params.method == "band":
-        tops = j == k
+        tops = has_top & (j == k)
     else:
-        tops = (j > 0) & (k == n_layers)
-    z = np.full(t.shape, np.nan)
-    z[planes] = plane
-    z[tops] = t[tops]
-    return LayerExposure(k, plane, z, tops)
+        tops = has_top & (k == n_layers - 1)
+    return LayerExposure(k, k * params.slice_um, plane, np.where(tops, t, np.nan))
 
 
-def exposure_stack(top_um: np.ndarray, params: ZFollowParameters) -> np.ndarray:
-    """ Exposure heights of all layers, shape (K, *map shape), NaN = not exposed (for checks and tests). """
+def column_exposures(top_um: float, params: ZFollowParameters) -> list[float]:
+    """ All exposure heights of one column with top ``top_um`` (NaN: not printed), from the bottom up.
 
-    n_layers = layer_count(top_um, params)
-    return np.array([layer_exposure(top_um, k, params, n_layers).z_um for k in range(1, n_layers + 1)])
+    The scalar reference of the rule (for checks and tests): planes k·Δ ≤ t, without the plane of the top's
+    layer if the top lies 0 < o < g above it, then the top if it is not a plane.
+    """
+
+    t = float(top_um)
+    if not np.isfinite(t):
+        return []
+    j = int(np.floor(t / params.slice_um + EPS_UM))
+    o = t - j * params.slice_um
+    heights = [k * params.slice_um for k in range(j + 1)]
+    if o > EPS_UM:
+        if o < params.min_top_gap_um - EPS_UM:
+            heights.pop()
+        heights.append(t)
+    return heights
 
 
 def expected_height_after(top_um: np.ndarray, k: int, params: ZFollowParameters) -> np.ndarray:
@@ -222,12 +275,14 @@ def expected_height_after(top_um: np.ndarray, k: int, params: ZFollowParameters)
     The basis of a layer target (T89); no voxel model, so it is the exposure height, not the cured height.
     """
 
-    stack = exposure_stack(top_um, params)[:max(0, k)]
-    if stack.shape[0] == 0:
-        return np.zeros(np.shape(top_um))
-    with np.errstate(invalid="ignore"):
-        highest = np.nanmax(np.where(np.isfinite(stack), stack, -np.inf), axis=0)
-    return np.where(np.isfinite(highest), highest, 0.0)
+    t = np.asarray(top_um, dtype=float)
+    n_layers = layer_count(t, params)
+    highest = np.zeros(t.shape)
+    for layer in range(min(k, n_layers - 1) + 1):
+        exposure = layer_exposure(t, layer, params, n_layers)
+        highest = np.where(exposure.plane, np.maximum(highest, exposure.plane_um), highest)
+        highest = np.where(exposure.tops, np.maximum(highest, np.nan_to_num(exposure.top_um)), highest)
+    return highest
 
 
 def simplify_path(path: np.ndarray, tolerance_um: float) -> np.ndarray:
