@@ -168,7 +168,7 @@ Data flow:
 PNG / ndarray ─► HeightMap_IFOV(slicing_mode="z_following", z_method=…)
                    │ t = h − s
                    ▼
-                 zfollow.plan_layers ──► planes, K, kind per layer
+                 zfollow.layer_count ──► K (planes z_k = k·p)
                    │ per layer k (computed on demand, not cached)
                    ▼
                  zfollow.layer_exposure ──► z per pixel (NaN = not in this layer), writes a top or not
@@ -213,7 +213,8 @@ def top_heights(height_map_um, params) -> np.ndarray                  # t = h �
 def layer_count(top_um, params) -> int                                # K
 def layer_exposure(top_um, k, params) -> LayerExposure
 def line_paths(z_line_um, pitch_along_um, start_um, params) -> list[np.ndarray]   # (M, 2) [s, z]
-def column_exposures(top_um, params) -> list[np.ndarray]              # per column, for checks and tests
+def finishing_layer(top_um, params) -> np.ndarray                     # layer j that writes a column's top (band)
+def exposure_stack(top_um, params) -> np.ndarray                      # (K, *shape), for checks and tests
 def expected_height_after(top_um, k, params) -> np.ndarray            # later: target after layer k (T89)
 ```
 
