@@ -4764,3 +4764,41 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `test/integration/test_main_png.py` 8 passed (not slow) and the three dry runs passed (incl. the new z-following one).
 - **Commits:** `88f32c9` feat(main_PNG): z-following settings and preview [T274]
 - **Follow-ups:** T278 (real DOE on the lab PC), T277 (path building too slow for a 1 mm DOE), T279 (jumps not counted; `split` at steep zones makes nearly every pixel its own path).
+
+### 2026-12-19 13:29 CET — [T277] Z-following paths from arrays
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/aerobasic/slicer/zfollow.py`: `layer_paths` / `LayerPaths` (all raster lines of a layer in one array with NaN separators; sections, steep steps, hold joins, minimum length vectorised), `_simplify_keep` / `simplify_paths` (Douglas–Peucker for all sections per recursion level); `line_paths` is the one-line case.
+  - `nanofactorysystem/aerobasic/programs/drawings/height_map.py`: `raster_layer_vertices` (one (N, 3) array + offsets, block-wise serpentine, blocks of `RASTER_BLOCK_PIXELS`), `raster_path_arrays`; programs via `IFOV_PolyLines.from_vertex_array`; statistics over the arrays.
+  - `nanofactorysystem/aerobasic/programs/drawings/lines.py`: `IFOV_PolyLines` accepts array paths and `from_vertex_array` (formats a whole layer in one pass).
+  - `test/slicer/test_zfollow.py`: reference copy of the T271 `line_paths` against the new one (1200 random lines, 4 modes), batch against one-by-one Douglas–Peucker incl. ties, `layer_paths` row by row with minimum length.
+  - `test/test_aerobasic/test_height_map.py`: blocks of lines do not change the paths.
+  - `test/test_aerobasic/test_polylines_3d.py`: array and vertex-array paths write the same text as points.
+  - `test/test_aerobasic/test_golden_programs.py`, `test/golden/height_map_z_following_band_63x.txt`, `test/golden/height_map_z_following_surface_63x.txt` (new): z-following golden cases, recorded with the new code and checked against the old code (stash of `nanofactorysystem/`): identical.
+  - `docs/design/Z_FOLLOWING_SLICING.md`: §9a numbers.
+- **Tests:** `test/slicer/`, `test/test_aerobasic/`, `test_time_estimate.py`, `integration/test_z_follow_check.py`, `integration/test_main_png.py` (not slow): 267 passed.
+- **Measurements (synthetic Fresnel DOE, development PC):** 800 × 800 px: statistics 107 s → 1.8 s (band), programs 2.5 s; 2000 × 2000 px (500 µm): statistics 13 s, programs 33 s, peak < 1 GB (uniform 0.1 µm: 29 s / 85 s).
+- **Commits:** `017e9b5` perf(height_map): build z-following layers as arrays [T277]
+- **Follow-ups:** none. Checked on the way: the T130 program optimiser (off by default) drops unchanged Z words from many `RAPID`s, but the splitter still finds cut lines.
+
+### 2026-12-19 13:29 CET — [T279] Jumps in the statistics
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/aerobasic/programs/drawings/height_map.py`: `_jumps`; per layer `jumps`, `jump_um`, `jump_s`; totals `jump_time_min`, `total_time_min`; `uniform_comparison.time_ratio` on total times.
+  - `test/test_aerobasic/test_height_map.py`: writing + jump time per layer equals `estimate_program_s` of the program (uniform, adaptive, band, surface with hold and surface speed) within 1e-9 s; ratio test on total times.
+  - `mains/main_PNG.py`: preview prints total, writing and jump time.
+  - `docs/design/Z_FOLLOWING_SLICING.md`: §9a with jumps.
+- **Tests:** `test_height_map.py` 36 passed; `integration/test_main_png.py` 8 passed (not slow).
+- **Result:** synthetic 200 µm DOE incl. 3 µm socket: uniform 0.1 µm 13.8 min (3.4 min jumps), band 9.95 min (1.6 min jumps), surface 10.3 min.
+- **Commits:** `59b2f13` feat(height_map): count jumps in the statistics of every mode [T279]
+- **Follow-ups:** none.
+
+### 2026-12-19 13:29 CET — [T274] One-line switch to z-following in `main_PNG.py`
+- **Status:** partial (as before: the real DOE statistics need the lab PC, T278)
+- **Changes:**
+  - `mains/main_PNG.py`: `Z_FOLLOWING_SLICE_UM = 0.35` is the slicing distance of the mode; `SLICE_UM` stays the uniform layer height; the socket keeps `SOCKET_SLICE_UM` (else `SLICE_UM`) in every mode.
+  - `test/integration/test_main_png.py`: only `SLICING_MODE` is switched.
+  - Outside the repository: `_system/OPERATION_CHANGES(.de).md`, `_system/TODO_SUMMARY(.de).md`.
+- **Tests:** `integration/test_main_png.py` 11 passed (incl. the three dry runs).
+- **Commits:** `b65dd4e` feat(main_PNG): own slicing distance for z-following [T274]
+- **Follow-ups:** T278 (lab PC).
