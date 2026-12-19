@@ -163,3 +163,100 @@ def test_simplify_path_short_and_reversed():
     path = np.array([[2.0, 0.1], [1.0, 0.1], [0.0, 0.1]])
     np.testing.assert_allclose(simplify_path(path, 0.001), [[2.0, 0.1], [0.0, 0.1]])
     np.testing.assert_allclose(simplify_path(path[:2], 0.001), path[:2])
+
+
+def _reference_line_paths(z_line_um, pitch_along_um, start_um, params):
+    """ line_paths as first written in T271 (one section loop, Douglas–Peucker on every section); T277 must give
+    exactly the same arrays. """
+
+    from nanofactorysystem.aerobasic.slicer.zfollow import EPS_UM
+
+    z = np.asarray(z_line_um, dtype=float)
+    exposed = np.isfinite(z)
+    padded = np.concatenate(([False], exposed, [False])).astype(np.int8)
+    edges = np.flatnonzero(np.diff(padded)).reshape(-1, 2)
+    paths = []
+    for i0, i1 in edges:
+        zr = z[i0:i1]
+        centres = start_um + (np.arange(i0, i1) + 0.5) * pitch_along_um
+        steep = np.zeros(max(0, len(zr) - 1), dtype=bool)
+        if params.max_slope is not None and len(zr) > 1:
+            steep = np.abs(np.diff(zr)) / pitch_along_um > params.max_slope + EPS_UM
+        sections = [[(start_um + i0 * pitch_along_um, zr[0])]]
+        holds = []
+        for i in range(len(zr)):
+            sections[-1].append((centres[i], zr[i]))
+            if i < len(zr) - 1 and steep[i]:
+                edge = start_um + (i0 + i + 1) * pitch_along_um
+                sections[-1].append((edge, zr[i]))
+                sections.append([(edge, zr[i + 1])])
+                if params.steep_mode == "hold":
+                    holds.append(len(sections) - 1)
+        sections[-1].append((start_um + i1 * pitch_along_um, zr[-1]))
+        simplified = [simplify_path(np.array(section), params.z_tolerance_um) for section in sections]
+        current = simplified[0]
+        for index in range(1, len(simplified)):
+            if index in holds:
+                current = np.vstack([current, simplified[index]])
+            else:
+                paths.append(current)
+                current = simplified[index]
+        paths.append(current)
+    return paths
+
+
+@pytest.mark.parametrize("max_slope, steep_mode, tol", [(None, "split", 0.005), (0.2, "split", 0.005),
+                                                        (0.2, "hold", 0.0), (1.0, "hold", 0.02)])
+def test_fast_line_paths_equal_the_reference(max_slope, steep_mode, tol):
+    rng = np.random.default_rng(277)
+    params = _params(max_slope=max_slope, steep_mode=steep_mode, z_tolerance_um=tol)
+    for _ in range(300):
+        n = int(rng.integers(1, 60))
+        kind = rng.integers(0, 3)
+        z = (np.round(rng.uniform(0, 1, n), 1) if kind == 0 else np.cumsum(rng.normal(0, 0.03, n)) if kind == 1
+             else np.repeat(rng.uniform(0, 1, (n + 4) // 5), 5)[:n])
+        z[rng.random(n) < 0.15] = np.nan
+        fast = line_paths(z, 0.25, -3.0, params)
+        reference = _reference_line_paths(z, 0.25, -3.0, params)
+        assert len(fast) == len(reference)
+        for f, r in zip(fast, reference):
+            assert np.array_equal(f, r)
+
+
+@pytest.mark.parametrize("tol", [0.0, 0.005, 0.05])
+def test_batch_simplification_equals_one_by_one(tol):
+    from nanofactorysystem.aerobasic.slicer.zfollow import simplify_paths
+
+    rng = np.random.default_rng(int(tol * 1000) + 1)
+    paths = []
+    for _ in range(400):
+        n = int(rng.integers(2, 50))
+        s = np.cumsum(rng.uniform(0.1, 1.0, n)) * (1 if rng.random() < 0.5 else -1)
+        z = np.round(rng.normal(0, 0.05, n), 2) if rng.random() < 0.5 else np.cumsum(rng.normal(0, 0.01, n))
+        if rng.random() < 0.2:
+            z = np.tile([0.0, 0.1], n)[:n]  # equal deviations: the first largest one must win
+        paths.append(np.column_stack([s, z]))
+    batch = simplify_paths(paths, tol)
+    assert len(batch) == len(paths)
+    for b, path in zip(batch, paths):
+        assert np.array_equal(b, simplify_path(path, tol))
+    assert simplify_paths([], tol) == []
+
+
+@pytest.mark.parametrize("min_length", [0.0, 0.6])
+def test_layer_paths_equal_line_paths_row_by_row(min_length):
+    from nanofactorysystem.aerobasic.slicer.zfollow import layer_paths
+
+    rng = np.random.default_rng(31)
+    lines = np.round(rng.uniform(0, 1, (25, 40)), 1)
+    lines[rng.random(lines.shape) < 0.2] = np.nan
+    lines[3] = np.nan  # an empty line
+    for params in (_params(max_slope=0.2), _params(max_slope=0.2, steep_mode="hold"), _params()):
+        result = layer_paths(lines, 0.25, -5.0, params, min_length)
+        paths = result.paths()
+        expected = [(row, path) for row in range(len(lines))
+                    for path in _reference_line_paths(lines[row], 0.25, -5.0, params)
+                    if abs(path[-1, 0] - path[0, 0]) >= min_length]
+        assert len(paths) == len(expected) and list(result.line) == [row for row, _ in expected]
+        for path, (_, reference) in zip(paths, expected):
+            assert np.array_equal(path, reference)

@@ -27,7 +27,8 @@ import numpy as np
 
 __all__ = ["METHODS", "STEEP_MODES", "LOW_COLUMNS", "ZFollowParameters", "LayerExposure", "top_heights",
            "finishing_layer", "layer_count", "layer_exposure", "exposure_stack", "expected_height_after",
-           "line_paths", "simplify_path"]
+           "line_paths", "layer_paths", "LayerPaths",
+           "simplify_path", "simplify_paths"]
 
 METHODS = ("band", "surface")
 STEEP_MODES = ("split", "hold")
@@ -264,6 +265,161 @@ def simplify_path(path: np.ndarray, tolerance_um: float) -> np.ndarray:
     return path[keep]
 
 
+def _simplify_keep(s: np.ndarray, z: np.ndarray, offsets: np.ndarray, tolerance_um: float) -> np.ndarray:
+    """ Douglas–Peucker keep mask for paths stored one after the other in ``s``, ``z`` (path k is
+    ``offsets[k]:offsets[k + 1]``); one set of NumPy operations per recursion level over all open intervals. """
+
+    keep = np.zeros(len(s), dtype=bool)
+    if len(s) == 0:
+        return keep
+    keep[offsets[:-1]] = True
+    keep[offsets[1:] - 1] = True
+    long_paths = np.diff(offsets) > 2
+    lo, hi = offsets[:-1][long_paths], offsets[1:][long_paths] - 1
+    while len(lo):
+        inner = hi - lo - 1                                    # interior points per interval (≥ 1)
+        interval = np.repeat(np.arange(len(lo)), inner)
+        first = np.concatenate(([0], np.cumsum(inner)[:-1]))
+        index = lo[interval] + 1 + (np.arange(len(interval)) - first[interval])
+        a, b = lo[interval], hi[interval]
+        chord = z[a] + (z[b] - z[a]) * (s[index] - s[a]) / (s[b] - s[a])
+        deviation = np.abs(z[index] - chord)
+        largest = np.maximum.reduceat(deviation, first)
+        at_max = np.flatnonzero(deviation == largest[interval])
+        _, first_hit = np.unique(interval[at_max], return_index=True)  # first largest deviation per interval
+        split = index[at_max[first_hit]]
+        cut = largest > tolerance_um
+        keep[split[cut]] = True
+        lo = np.concatenate((lo[cut], split[cut]))
+        hi = np.concatenate((split[cut], hi[cut]))
+        open_ = hi - lo >= 2
+        lo, hi = lo[open_], hi[open_]
+    return keep
+
+
+def simplify_paths(paths: list[np.ndarray], tolerance_um: float) -> list[np.ndarray]:
+    """ :func:`simplify_path` for many paths at once (T277).
+
+    The result equals :func:`simplify_path` path by path: Douglas–Peucker splits every interval independently at
+    its first largest deviation, so the order in which the intervals are processed does not change it.
+
+    Parameters
+    ----------
+    paths : list of np.ndarray
+        (M, 2) vertices [s, z] each, s strictly monotonic.
+    tolerance_um : float
+
+    Returns
+    -------
+    list of np.ndarray
+    """
+
+    if not paths:
+        return []
+    offsets = np.concatenate(([0], np.cumsum([len(path) for path in paths]))).astype(np.int64)
+    vertices = np.concatenate(paths)
+    keep = _simplify_keep(vertices[:, 0], vertices[:, 1], offsets, tolerance_um)
+    return [vertices[start:end][keep[start:end]] for start, end in zip(offsets[:-1].tolist(), offsets[1:].tolist())]
+
+
+@dataclass(frozen=True)
+class LayerPaths:
+    """ Laser-on paths of all raster lines of one layer, stored one after the other (T277).
+
+    Attributes
+    ----------
+    vertices : np.ndarray
+        (N, 2) [s, z]: line coordinate and exposure height.
+    offsets : np.ndarray
+        Path k is ``vertices[offsets[k]:offsets[k + 1]]``.
+    line : np.ndarray
+        Raster line (row of the input) of every path; paths are ordered by line, then along the line.
+    """
+
+    vertices: np.ndarray
+    offsets: np.ndarray
+    line: np.ndarray
+
+    def paths(self) -> list[np.ndarray]:
+        """ The paths as a list of (M, 2) views. """
+
+        return np.split(self.vertices, self.offsets[1:-1]) if len(self.line) else []
+
+
+def layer_paths(z_lines_um: np.ndarray, pitch_along_um: float, start_um: float, params: ZFollowParameters,
+                min_length_um: float = 0.0) -> LayerPaths:
+    """ :func:`line_paths` for every row of ``z_lines_um`` at once (no Python loop per path).
+
+    Parameters
+    ----------
+    z_lines_um : np.ndarray
+        (L, n) exposure heights, one raster line per row in writing order (NaN = not exposed).
+    pitch_along_um, start_um, params
+        As in :func:`line_paths`.
+    min_length_um : float
+        Paths shorter than this along the line are dropped.
+
+    Returns
+    -------
+    LayerPaths
+        Row by row exactly the arrays :func:`line_paths` returns.
+    """
+
+    z_lines = np.atleast_2d(np.asarray(z_lines_um, dtype=float))
+    n_lines, n = z_lines.shape
+    width = n + 1  # a NaN column separates the lines, so no run crosses from one line into the next
+    z = np.concatenate([z_lines, np.full((n_lines, 1), np.nan)], axis=1).ravel()
+    exposed = np.isfinite(z)
+    empty = LayerPaths(np.empty((0, 2)), np.zeros(1, dtype=np.int64), np.empty(0, dtype=np.int64))
+    if not exposed.any():
+        return empty
+    connected = exposed[:-1] & exposed[1:]
+    with np.errstate(invalid="ignore"):
+        step = np.diff(z)
+        steep = np.zeros_like(connected)
+        if params.max_slope is not None:
+            steep = connected & (np.abs(step) / pitch_along_um > params.max_slope + EPS_UM)
+        changes = np.concatenate(([0], np.cumsum(step != 0)))
+    joined = connected & ~steep
+    starts = np.flatnonzero(exposed & np.concatenate(([True], ~joined)))
+    ends = np.flatnonzero(exposed & np.concatenate((~joined, [True]))) + 1  # exclusive
+    line = starts // width
+    a_local, b_local = starts - line * width, ends - line * width
+    flat = changes[ends - 1] == changes[starts]
+    # Section vertices: edge, pixel centres, edge (flat sections: the two edges only)
+    counts = np.where(flat, 2, ends - starts + 2)
+    offsets = np.concatenate(([0], np.cumsum(counts))).astype(np.int64)
+    section = np.repeat(np.arange(len(starts)), counts)
+    j = np.arange(offsets[-1]) - offsets[section]                 # vertex number inside its section
+    last = j == counts[section] - 1
+    pixel_local = a_local[section] + j - 1                        # pixel of an interior vertex
+    s_vertex = start_um + (pixel_local + 0.5) * pitch_along_um
+    s_vertex[j == 0] = start_um + a_local[section[j == 0]] * pitch_along_um
+    s_vertex[last] = start_um + b_local[section[last]] * pitch_along_um
+    pixel = np.where(j == 0, starts[section], np.where(last, ends[section] - 1, starts[section] + j - 1))
+    z_vertex = z[pixel]
+    keep = _simplify_keep(s_vertex, z_vertex, offsets, params.z_tolerance_um)
+    vertices = np.column_stack([s_vertex[keep], z_vertex[keep]])
+    kept_offsets = np.concatenate(([0], np.cumsum(np.add.reduceat(keep, offsets[:-1])))).astype(np.int64)
+    # hold: a section that starts with a steep step continues the path before it (galvo stays, Z moves)
+    join = np.zeros(len(starts), dtype=bool)
+    if params.steep_mode == "hold":
+        join[1:] = steep[starts[1:] - 1] & (a_local[1:] > 0)
+    path_start = ~join
+    path_offsets = np.concatenate((kept_offsets[:-1][path_start], [kept_offsets[-1]]))
+    path_line = line[path_start]
+    if min_length_um > 0:
+        first_s, last_s = vertices[path_offsets[:-1], 0], vertices[path_offsets[1:] - 1, 0]
+        long_enough = np.abs(last_s - first_s) >= min_length_um
+        if not long_enough.all():
+            mask = np.repeat(long_enough, np.diff(path_offsets))
+            vertices = vertices[mask]
+            sizes = np.diff(path_offsets)[long_enough]
+            path_offsets = np.concatenate(([0], np.cumsum(sizes))).astype(np.int64)
+            path_line = path_line[long_enough]
+    return LayerPaths(vertices, path_offsets, path_line)
+
+
 def line_paths(z_line_um: np.ndarray, pitch_along_um: float, start_um: float,
                params: ZFollowParameters) -> list[np.ndarray]:
     """ Laser-on paths of one raster line.
@@ -288,35 +444,4 @@ def line_paths(z_line_um: np.ndarray, pitch_along_um: float, start_um: float,
         one per height (``"hold"``).
     """
 
-    z = np.asarray(z_line_um, dtype=float)
-    exposed = np.isfinite(z)
-    padded = np.concatenate(([False], exposed, [False])).astype(np.int8)
-    edges = np.flatnonzero(np.diff(padded)).reshape(-1, 2)
-    paths: list[np.ndarray] = []
-    for i0, i1 in edges:
-        zr = z[i0:i1]
-        centres = start_um + (np.arange(i0, i1) + 0.5) * pitch_along_um
-        steep = np.zeros(max(0, len(zr) - 1), dtype=bool)
-        if params.max_slope is not None and len(zr) > 1:
-            steep = np.abs(np.diff(zr)) / pitch_along_um > params.max_slope + EPS_UM
-        sections: list[list[tuple[float, float]]] = [[(start_um + i0 * pitch_along_um, zr[0])]]
-        holds: list[int] = []  # sections that start with a hold step (joined to the previous one)
-        for i in range(len(zr)):
-            sections[-1].append((centres[i], zr[i]))
-            if i < len(zr) - 1 and steep[i]:
-                edge = start_um + (i0 + i + 1) * pitch_along_um
-                sections[-1].append((edge, zr[i]))
-                sections.append([(edge, zr[i + 1])])
-                if params.steep_mode == "hold":
-                    holds.append(len(sections) - 1)
-        sections[-1].append((start_um + i1 * pitch_along_um, zr[-1]))
-        simplified = [simplify_path(np.array(section), params.z_tolerance_um) for section in sections]
-        current = simplified[0]
-        for index in range(1, len(simplified)):
-            if index in holds:
-                current = np.vstack([current, simplified[index]])
-            else:
-                paths.append(current)
-                current = simplified[index]
-        paths.append(current)
-    return paths
+    return layer_paths(np.asarray(z_line_um, dtype=float)[None, :], pitch_along_um, start_um, params).paths()

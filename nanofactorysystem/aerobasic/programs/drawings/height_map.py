@@ -65,6 +65,9 @@ HEIGHT_TOLERANCE_UM = 1e-6
 
 SLICING_MODES = ("uniform", "adaptive", "z_following")
 
+# Pixels per block of raster lines in the z-following path builder (bounds the memory of large maps; T277)
+RASTER_BLOCK_PIXELS = 2_000_000
+
 # Height difference of uniform slicing the z-following statistics compare with (design §5.2)
 COMPARE_SLICE_SIZE_UM = 0.1
 
@@ -630,22 +633,75 @@ class HeightMap_IFOV(DrawableObject):
             Paths in writing order. Paths shorter than ``min_segment_length`` along the line are dropped.
         """
 
+        return [[Point3D(*vertex) for vertex in path.tolist()]
+                for path in self.raster_path_arrays(z_um, direction, params, hatch_size, z_reference)]
+
+    def raster_path_arrays(self, z_um: np.ndarray, direction: HatchingDirection, params,
+                           hatch_size: Optional[float] = None, z_reference: float = 0.0) -> list[np.ndarray]:
+        """ :meth:`raster_paths` as (M, 3) arrays [x, y, z − z_reference] (views of one array; T277). """
+
+        vertices, offsets = self.raster_layer_vertices(z_um, direction, params, hatch_size, z_reference)
+        return np.split(vertices, offsets[1:-1]) if len(offsets) > 1 else []
+
+    def raster_layer_vertices(self, z_um: np.ndarray, direction: HatchingDirection, params,
+                              hatch_size: Optional[float] = None,
+                              z_reference: float = 0.0) -> tuple[np.ndarray, np.ndarray]:
+        """ All paths of one z-following layer in writing order, vectorised (T277).
+
+        Returns
+        -------
+        (np.ndarray, np.ndarray)
+            (N, 3) vertices [x, y, z − z_reference] in µm and the path offsets (path k is
+            ``vertices[offsets[k]:offsets[k + 1]]``).
+        """
+
         zf = _zfollow()
-        positions, index, get_line, along_pitch, along_extent, to_xy = self._raster_lines(direction, hatch_size)
-        paths = []
-        forward = True
-        for position, i in zip(positions, index):
-            line = [path for path in zf.line_paths(get_line(z_um, i), along_pitch, -along_extent / 2, params)
-                    if abs(path[-1, 0] - path[0, 0]) >= self.min_segment_length]
-            if not line:
-                continue
-            line = [[Point3D(*to_xy(float(s), float(position)), float(z) - z_reference) for s, z in path]
-                    for path in line]
-            if self.serpentine and not forward:
-                line = [path[::-1] for path in reversed(line)]
-            paths += line
-            forward = not forward
-        return paths
+        positions, index, get_line, along_pitch, along_extent, _ = self._raster_lines(direction, hatch_size)
+        # blocks of raster lines bound the memory of large maps (a few hundred MB per block at most)
+        block = max(1, RASTER_BLOCK_PIXELS // max(1, len(get_line(z_um, index[0]))))
+        parts = []
+        for first in range(0, len(index), block):
+            lines = np.array([get_line(z_um, i) for i in index[first:first + block]])
+            part = zf.layer_paths(lines, along_pitch, -along_extent / 2, params, self.min_segment_length)
+            parts.append((part.vertices, part.offsets, part.line + first))
+        vertices_sz = np.concatenate([part[0] for part in parts])
+        sizes = np.concatenate([np.diff(part[1]) for part in parts])
+        offsets = np.concatenate(([0], np.cumsum(sizes))).astype(np.int64)
+        path_line = np.concatenate([part[2] for part in parts])
+        if len(path_line) == 0:
+            return np.empty((0, 3)), np.zeros(1, dtype=np.int64)
+        sizes = np.diff(offsets)
+        vertex_line = np.repeat(path_line, sizes)
+        order = np.arange(len(vertices_sz))
+        if self.serpentine:
+            # every second line that has paths is written backwards: reverse its whole block of vertices
+            # (this reverses the order of its paths and the vertices in each of them)
+            used, first_path = np.unique(path_line, return_index=True)
+            backwards = np.zeros(len(index), dtype=bool)
+            backwards[used[1::2]] = True
+            block_start = np.zeros(len(index), dtype=np.int64)
+            block_end = np.zeros(len(index), dtype=np.int64)
+            last_path = np.append(first_path[1:], len(path_line)) - 1
+            block_start[used] = offsets[first_path]
+            block_end[used] = offsets[last_path + 1]
+            reverse = backwards[vertex_line]
+            order = np.where(reverse, block_start[vertex_line] + block_end[vertex_line] - 1 - order, order)
+            # path boundaries of reversed lines are mirrored inside their block
+            path_reverse = backwards[path_line]
+            starts = offsets[:-1].copy()
+            ends = offsets[1:]
+            starts[path_reverse] = (block_start[path_line] + block_end[path_line] - ends)[path_reverse]
+            sizes = np.diff(offsets)
+            path_order = np.argsort(starts, kind="stable")
+            offsets = np.concatenate(([0], np.cumsum(sizes[path_order]))).astype(np.int64)
+        vertices_sz = vertices_sz[order]
+        vertex_line = vertex_line[order]
+        s_column = 0 if direction == HatchingDirection.Y else 1  # lines along x: s is x; along y: s is y
+        vertices = np.empty((len(vertices_sz), 3))
+        vertices[:, s_column] = vertices_sz[:, 0]
+        vertices[:, 1 - s_column] = positions[vertex_line]
+        vertices[:, 2] = vertices_sz[:, 1] - z_reference
+        return vertices, offsets
 
     def _layer_hatch(self, kind: str) -> Optional[float]:
         return self.socket_hatch_size if kind == "socket" and self.socket_hatch_size is not None else None
@@ -680,7 +736,8 @@ class HeightMap_IFOV(DrawableObject):
             if kind == "surface":
                 exposure = self.layer_exposure(k)
                 params = self.zfollow_parameters(self.layer_speed(kind))
-                paths = self.raster_paths(exposure.z_um, direction, params, hatch, z_reference=exposure.plane_um)
+                paths = self.raster_layer_vertices(exposure.z_um, direction, params, hatch,
+                                                   z_reference=exposure.plane_um)
                 yield index, kind, z, direction, None, paths
             else:
                 yield index, kind, z, direction, self.raster_segments(mask, direction, hatch), None
@@ -695,11 +752,13 @@ class HeightMap_IFOV(DrawableObject):
                                      power=self.layer_power(kind))
                 content = f"{len(segments)} lines"
             else:
-                if not paths:
+                vertices, offsets = paths
+                if len(offsets) < 2:
                     continue
-                drawing = IFOV_PolyLines(reference, paths, velocity=self.velocity, power=self.layer_power(kind),
-                                         writing_speed_mm_s=self.layer_speed(kind))
-                content = f"{len(paths)} paths, {sum(len(path) for path in paths)} vertices"
+                drawing = IFOV_PolyLines.from_vertex_array(reference, vertices, offsets, velocity=self.velocity,
+                                                           power=self.layer_power(kind),
+                                                           writing_speed_mm_s=self.layer_speed(kind))
+                content = f"{len(offsets) - 1} paths, {len(vertices)} vertices"
             for program in drawing.iterate_layers(coordinate_system, objective=self.objective):
                 program.lines.insert(0, f"' HeightMap_IFOV layer {index} ({kind}), z = {z:.4f} um, "
                                         f"{content}, hatching {direction.name}")
@@ -734,16 +793,17 @@ class HeightMap_IFOV(DrawableObject):
                 if self.is_z_following:
                     layer |= {"vertices": 2 * len(segments), "z_range_um": 0.0, "time_s": length / 1000 / speed}
             else:
-                vertices = [np.array([(p.X, p.Y, p.Z) for p in path]) for path in paths]
-                steps = [np.diff(v, axis=0) for v in vertices]
-                distances = [np.linalg.norm(step, axis=1) for step in steps]
-                length = float(sum(d.sum() for d in distances))
-                time_s = float(sum(np.maximum(d / 1000 / speed, np.abs(step[:, 2]) / 1000 / IFOV_Z_SPEED_MM_S).sum()
-                                   for d, step in zip(distances, steps)))
-                heights = np.concatenate([v[:, 2] for v in vertices]) if vertices else np.zeros(1)
-                layer = {"kind": kind, "z_um": z, "lines": len(paths), "length_um": length,
-                         "vertices": int(sum(len(v) for v in vertices)),
-                         "z_range_um": float(heights.max() - heights.min()), "time_s": time_s}
+                vertices, offsets = paths
+                steps = np.diff(vertices, axis=0)
+                inside = np.ones(len(steps), dtype=bool)
+                inside[offsets[1:-1] - 1] = False  # the jump from one path to the next is not written
+                steps = steps[inside]
+                distances = np.linalg.norm(steps, axis=1)
+                time_s = float(np.maximum(distances / 1000 / speed, np.abs(steps[:, 2]) / 1000 / IFOV_Z_SPEED_MM_S).sum())
+                heights = vertices[:, 2] if len(vertices) else np.zeros(1)
+                layer = {"kind": kind, "z_um": z, "lines": len(offsets) - 1, "length_um": float(distances.sum()),
+                         "vertices": len(vertices), "z_range_um": float(heights.max() - heights.min()),
+                         "time_s": time_s}
             per_layer.append(layer)
         length_um = sum(layer["length_um"] for layer in per_layer)
         result = {

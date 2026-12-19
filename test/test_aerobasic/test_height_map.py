@@ -361,3 +361,22 @@ def test_z_following_json_round_trip(method):
     for name in Z_FOLLOWING_JSON_KEYS:
         assert getattr(rebuilt, name) == getattr(s, name), name
     assert summary(rebuilt) == summary(s)
+
+
+def test_blocks_of_raster_lines_do_not_change_the_paths(monkeypatch):
+    # T277: large maps are rastered in blocks of lines; the serpentine parity runs across the blocks
+    from nanofactorysystem.aerobasic.programs.drawings import height_map as module
+
+    rng = np.random.default_rng(5)
+    heights = np.round(rng.uniform(0, 1.2, (23, 17)), 2)
+    heights[rng.random(heights.shape) < 0.1] = 0.0
+    s = zf_structure(height_map=heights, max_slope=0.2, steep_mode="hold")
+    params = s.zfollow_parameters()
+    for k in (1, len(s.structure_levels())):
+        exposure = s.layer_exposure(k)
+        for direction in (HatchingDirection.X, HatchingDirection.Y):
+            whole = s.raster_layer_vertices(exposure.z_um, direction, params)
+            monkeypatch.setattr(module, "RASTER_BLOCK_PIXELS", 40)  # 2 lines per block
+            blocks = s.raster_layer_vertices(exposure.z_um, direction, params)
+            monkeypatch.undo()
+            assert np.array_equal(whole[0], blocks[0]) and np.array_equal(whole[1], blocks[1])
