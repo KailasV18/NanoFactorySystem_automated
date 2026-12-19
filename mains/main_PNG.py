@@ -69,7 +69,7 @@ GRAY_OFFSET = 0  # gray value of height 0 (top of the socket); darker pixels cou
 # =================================================================================================
 # Printing: defaults that usually stay as they are
 # =================================================================================================
-POWER_MW = 0.25  # laser power
+POWER_mW = 0.25  # laser power in mW (z-following: the tops)
 SLICE_UM = 0.1  # layer height of the structure; with z-following the uniform reference of the preview
 HATCH_UM: Optional[float] = None  # line distance; None: the pixel size
 SOCKET_HEIGHT_UM = (
@@ -94,7 +94,9 @@ MIN_TOP_GAP_UM = 0.1
 # Only against double exposure: a top less than this above the plane of its layer replaces that one plane
 # (e.g. top 0.40 µm: the plane 0.35 is skipped for this pixel, 0 and the planes below stay).
 TOP_OFFSET_UM = 0.0  # the top exposure lies this far below the design height
-BULK_POWER_MW: Optional[float] = None  # socket and flat bulk layers; None: POWER_MW (surface layers use POWER_MW)
+BULK_POWER_mW: Optional[float] = 0.35
+# Absolute laser power in mW of the socket and the flat planes (z-following only); None: POWER_mW.
+# Higher than POWER_mW because the planes use the wider BULK_HATCH_UM (start value, check in the lab).
 SURFACE_SPEED_MM_S: Optional[float] = None  # writing speed of the surface layers; None: the objective speed
 Z_TOLERANCE_UM = 0.005  # largest height error of a simplified path (fewer program lines)
 MAX_SLOPE = "auto"  # dz/ds above which STEEP_MODE applies; "auto": Z speed / writing speed; None: always ramp
@@ -102,7 +104,7 @@ STEEP_MODE = "split"  # above MAX_SLOPE: "split" (Z moves with the laser off) or
 PATH_MODE = "contour"
 # Paths of the tops: "contour" = a walk that writes every pixel once along the contours (laser on for long paths,
 # short jumps); "raster" = raster lines that follow the tops in Z
-BULK_HATCH_UM: Optional[float] = None  # line distance of the flat planes; None: HATCH_UM (larger + BULK_POWER_MW)
+BULK_HATCH_UM: Optional[float] = 0.5  # line distance of the flat planes (not the socket); None: HATCH_UM
 LOW_COLUMNS = "print"  # pixels lower than MIN_TOP_GAP_UM: "print" (one exposure at their height) or "skip"
 HATCHING_DIRECTION = HatchingDirection.X
 # Step direction of the raster lines (socket and structure): X = lines along y, stepped along x
@@ -159,7 +161,7 @@ def structure() -> HeightMap_IFOV:
         socket_slice_size=SOCKET_SLICE_UM if SOCKET_SLICE_UM is not None else SLICE_UM,
         socket_hatch_size=SOCKET_HATCH_UM,
         adaptive_slicing=ADAPTIVE_SLICING and SLICING_MODE in (None, "adaptive"),
-        power=POWER_MW,
+        power=POWER_mW,
         objective=settings.OBJECTIVE,
         hatching_direction=HATCHING_DIRECTION,
         alternating_hatch=ALTERNATING_HATCH,
@@ -182,7 +184,7 @@ def z_following_arguments() -> dict:
         path_mode=PATH_MODE,
         bulk_hatch=BULK_HATCH_UM,
         top_offset=TOP_OFFSET_UM,
-        bulk_power=BULK_POWER_MW,
+        bulk_power=BULK_POWER_mW,
         surface_speed=SURFACE_SPEED_MM_S,
         z_tolerance=Z_TOLERANCE_UM,
         max_slope=MAX_SLOPE,
@@ -231,7 +233,7 @@ def experiment_spec(height_map: HeightMap_IFOV) -> ExperimentSpec:
         camera_capture=CAMERA_CAPTURE,
         overview_capture=OVERVIEW_CAPTURE,
         axis_exercise=axis_exercise_setting(AXIS_EXERCISE, AXIS_EXERCISE_VARIANT),
-        default_power_mw=POWER_MW,
+        default_power_mw=POWER_mW,
         description=f"Height map {PNG.name}: {height_map.n_cols} x {height_map.n_rows} px of "
         f"{height_map.pixel_pitch[0]} x {height_map.pixel_pitch[1]} µm, {HEIGHT_PER_GRAY_UM} µm per "
         f"gray value, {width:.1f} x {length:.1f} x {height:.2f} µm incl. socket",
@@ -242,7 +244,7 @@ def experiment_spec(height_map: HeightMap_IFOV) -> ExperimentSpec:
                 height_map,
                 structure_type=StructureType.IFOV,
                 axes="XYZ",
-                power_mw=POWER_MW,
+                power_mw=POWER_mW,
             )
         ],
     )
