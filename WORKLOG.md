@@ -4909,3 +4909,13 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** all tests that use `HeightMap_IFOV`, the slicer paths or `main_PNG` plus goldens, `test/slicer/`, `test_time_estimate.py`: 282 passed, 1 skipped, 1 failed (`test_axis_exercise_switch.py::test_scripts_ship_with_the_switch_off[main.py]`: `main.py` ships `AXIS_EXERCISE = True` since the lab commit `bd1b063`, not touched here → T284); with Numba blocked: 103 passed, 2 skipped. Existing goldens unchanged. Real DOE (`band`/auto, `plane_path_mode="auto"`): total 22.3 h (before 28.9 h), plane jumps 0.95 h (7.49 h), plane writing 7.46 h, program lines 91.7 M (unchanged); plane 1 raster, planes 2–17 cells; statistics 597 s.
 - **Commits:** `5b5951e` feat(height_map): write z-following planes cell by cell [T283]
 - **Follow-ups:** T276 P3–P5; T284 (maintainer); LZ-3 should check that cell borders leave no seam (risk in `PATH_OPTIMIZED_HATCHING.md` §5)
+
+### 2026-12-20 21:21 CET — [T284] Axis-exercise switch test: main.py ships with the exercise on
+- **Status:** done
+- **Changes:**
+  - `test/integration/test_axis_exercise_switch.py`: `test_scripts_ship_with_the_switch_off` → `test_scripts_ship_with_the_agreed_switch` with the shipped values per script (`main.py` True / "rapid", the others False / "arc")
+  - `docs/guides/AXIS_EXERCISE.md`: `main.py` ships with the exercise on (maintainer 2026-12-20, large DOEs)
+  - `TODO.md`: T284 done
+- **Tests:** `test/integration/test_axis_exercise_switch.py`: 13 passed
+- **Commits:** `12891e0` test(axis_exercise): main.py ships with the exercise on [T284]
+- **Follow-ups:** none (whether `main_PNG.py` should ship with it on is the maintainer's call)
