@@ -44,6 +44,14 @@ def pytest_collection_modifyitems(config, items):
 
 
 @pytest.fixture(autouse=True)
+def isolated_test_config():
+    """Keep tests independent of the operator's ``~/nanofactory.json`` (T283)."""
+
+    with use_config(DEFAULT_CONFIG) as config:
+        yield config
+
+
+@pytest.fixture(autouse=True)
 def no_default_material_registry(monkeypatch, tmp_path):
     """ Keep tests away from the voxel/material database of the PC (T75).
 
