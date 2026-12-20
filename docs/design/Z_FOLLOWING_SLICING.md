@@ -428,16 +428,43 @@ same, it is set by the area). The rest is socket and planes: `socket_hatch_size`
 `hatch_size`, Z15). `statistics()` took 42 s (raster) / 73 s (contour) for 2000 × 2000 px incl. the uniform
 comparison before T282.
 
-Real DOE `surface_16bit.png` (8192 × 8192 px, 2048 µm, 6 µm, lab PC 2026-12-20, `band`, contour): 48 layers
-(13 socket, 18 surface), 29 h (socket 12.1 h, planes 7.5 h writing + 7.5 h jumps, tops 1.8 h) against 66 h
-uniform at 0.1 µm (43 %); the preview took 52 min. T282 (Numba walk, vectorised raster lines and flat-layer
+### Real DOE (T278)
+
+`surface_16bit.png` of `main_PNG.py`: 8192 × 8192 px of 0.25 µm (2048 µm), heights up to 5.99 µm, socket 3 µm
+(13 layers of 0.25 µm, hatch 0.25 µm), Δ 0.35, s 0.05, g 0.1, contour tops, one power (Z15). Computed with
+`statistics()` (writing at the objective speed, every move at least |dz| / `ZF`, jumps at the writing speed, without
+layer overhead and without the axis exercise). `band`/auto was run on the lab PC (2026-12-20, same numbers: 48
+layers, 1732.6 min); all four cases were computed on the same PNG on the development PC after T282.
+
+| | layers (surface) | total | socket | planes write + jumps | tops write + jumps | program lines (max / layer) | parts at 80 k / 500 k lines | top paths |
+|---|---|---|---|---|---|---|---|---|
+| uniform 0.1 µm | 73 | 66.5 h | – | – | – | – | – | – |
+| `band`, `max_slope` auto | 48 (18) | 28.9 h | 12.1 h | 7.5 + 7.5 h | 0.8 + 1.0 h | 91.7 M (6.0 M) | 1177 / 215 | 17.1 M |
+| `band`, `max_slope` None | 48 (18) | 28.8 h | 12.1 h | 7.5 + 7.5 h | 1.2 + 0.6 h | 83.1 M (5.7 M) | 1070 / 196 | 7.5 M |
+| `surface`, `max_slope` auto | 31 (1) | 29.6 h | 12.1 h | 7.5 + 7.5 h | 0.8 + 1.7 h | 92.5 M (59.1 M) | 1178 / 207 | 17.8 M |
+| `surface`, `max_slope` None | 31 (1) | 29.6 h | 12.1 h | 7.5 + 7.5 h | 2.4 + 0.2 h | 81.2 M (47.8 M) | 1037 / 184 | 1.3 M |
+
+Findings:
+
+- z-following needs 43 % of the uniform time; the four variants differ by less than 1 h. The tops are only 6 % of the
+  time. 42 % is the socket (2 × 2 mm at 0.25 µm line distance, 13 layers) and 52 % the planes.
+- The planes jump as long as they write: a raster line crosses the whole field and jumps over every gap between
+  the zones (up to 15.7 m of jumps in one plane). The statement "the planes stay raster lines: long lines, few
+  jumps" (§10) does not hold for a DOE; this is the basis of T276.
+- `band` keeps every layer below 6 M lines and Z inside a layer within 0.25 µm; `surface` puts 48–59 M lines and the
+  whole height (5.95 µm) into one layer.
+- `max_slope=None` saves 9 % of the program lines but writes all steps between zones as Z ramps with the laser on;
+  which one is right is decided by LZ-2 / LZ-3 (T275).
+- The library loader splits into parts by the free memory (about 500 k lines at 22 GB budget): about 200 parts.
+  With `AXIS_EXERCISE = True` (about 2 min after every part) that adds about 7 h.
+- Computing time after T282 (development PC): 10 min for `band`/auto incl. the uniform comparison, 4–6 min without. T282 (Numba walk, vectorised raster lines and flat-layer
 program text) on a synthetic 1000 × 1000 px DOE: preview 206 s → 6 s, programs 33 s → 8 s; 4096 × 4096 px
 preview 80 s.
 
 ## 10. Later
 
 - **T276** rest (after T275): plane offsets per path against seams, ordering with the full time model incl. Z,
-  contour paths for the planes if the lab shows a benefit (the planes stay raster lines: long lines, few jumps).
+  paths for the planes (the real DOE shows 7.5 h of plane jumps, §9a: design `PATH_OPTIMIZED_HATCHING.md`).
 - **F48** the same modes in the tpp_slicer (height field → `ToolpathJob` with 3D elements; translator, storage,
   optimiser and stitching keep z) and for general meshes.
 - **F49** power changes inside a layer.
