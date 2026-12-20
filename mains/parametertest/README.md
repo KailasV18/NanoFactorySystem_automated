@@ -41,7 +41,7 @@ copied into every experiment folder. **LAB:** check the power ladder and the sup
 ## Settings in `common.py`
 
 `USER`, `RESIN`, `RESIN_EDGES`, `SUBSTRATE_LABEL`, `CENTERS` (position of all 18 experiments: Quick PT, F1–F7,
-ten Voxel PT-01 powers), `CORNER_POWER_MW` (corners and QR code, 0.7 mW), `DWELL_AFTER_POWER_S` (0 until the lab
+ten Voxel PT-01 powers), `CORNER_POWER_mW` (corners and QR code, 0.7 mW), `DWELL_AFTER_POWER_S` (0 until the lab
 check T148), `ASK_EACH_STEP` / `ASK_BETWEEN` / `SHOW_PLOTS`. Values marked `# LAB:` must be checked before printing.
 
 ## Running (working directory `mains/`)

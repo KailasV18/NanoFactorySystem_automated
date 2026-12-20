@@ -107,7 +107,7 @@ SIZE_UM = max(WIDTH_UM, LENGTH_UM)                   # longer side: grid cell an
 SUBSTRATE_OVERLAP_UM = 1.0                           # the floor starts 1 µm inside the substrate
 HATCH_UM = 0.2
 SLICE_UM = 0.2
-POWER_MW = 0.3
+POWER_mW = 0.3
 VELOCITY_UM_S = 5000.0                               # galvo writing speed (ABZ)
 GAP_LAYERS = 4                                       # experiment 2: channel layers left out below the ceiling
 OPENING_WIDTH_UM = 5.0                               # experiment 3: width of the side opening (x)
@@ -204,8 +204,8 @@ def structures(kind: str) -> list[StructureSpec]:
 
     if kind not in VARIANTS:
         raise ValueError(f"Unknown variant {kind!r}; one of {KINDS}")
-    call = hollow_rectangle(power_mw=POWER_MW, **VARIANTS[kind])
-    return [StructureSpec(f"hollow_{kind}_{i}", factory=call, power_mw=POWER_MW, axes="ABZ",
+    call = hollow_rectangle(power_mw=POWER_mW, **VARIANTS[kind])
+    return [StructureSpec(f"hollow_{kind}_{i}", factory=call, power_mw=POWER_mW, axes="ABZ",
                           structure_type=StructureType.NORMAL)
             for i in range(GRID[0] * GRID[1])]
 
@@ -253,7 +253,7 @@ def experiment_spec(kind: str, center: Optional[Point2D] = None) -> ExperimentSp
 
     return ExperimentSpec(
         name=f"hollow_rect_{kind}",
-        description=DESCRIPTIONS[kind] + f" {GRID[0]} x {GRID[1]} copies, {POWER_MW} mW, hatch / slice "
+        description=DESCRIPTIONS[kind] + f" {GRID[0]} x {GRID[1]} copies, {POWER_mW} mW, hatch / slice "
                                          f"{HATCH_UM} / {SLICE_UM} µm, {VELOCITY_UM_S:g} µm/s ABZ.",
         tags=["hollow_rect_chain", kind, "HollowRectangle", "IFOV_off"],
         objective=OBJECTIVE,

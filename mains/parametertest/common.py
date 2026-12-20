@@ -43,7 +43,7 @@ INPUTS_FILE = HERE / f"parameter_tests_{RESIN}.json"  # material start file (one
 RESIN_EDGES = [[-850, 26500], [-4750, 21600], [6200, 18000], [0, 16000]]
    
 SUBSTRATE_LABEL: Optional[str] = "IP_S_Parametertest"          # None: the next free label of the user
-CORNER_POWER_MW = 0.7                                # corners and QR code (as in T113)
+CORNER_POWER_mW = 0.7                                # corners and QR code (as in T113)
 # Reduced corner markers with QR code (D2) and a margin that keeps the markers out of the grid: the QR code
 # (140 µm, centred on the upper edge of the rectangle) reaches 70 µm inside; maintainer requirement
 # 2026-11-25: at least 20 µm between every marker and the grid
@@ -131,7 +131,7 @@ def _spec(name: str, test: str, tags: list, center: Point2D, grid: tuple, struct
         name=name, description=description, tags=["parameter_test", test, *tags], objective=OBJECTIVE, center=center,
         grid=grid, structure_size_um=structure_size_um, padding_um=padding_um, margin_um=MARGIN_UM,
         skip_corner=SKIP_CORNER, corner=FIELD_CORNER, structures=structures, program_source=ProgramSource.DRAWING,
-        setup=SETUP, default_power_mw=CORNER_POWER_MW, plane_fit_mode=PlaneFitMode.CORNERS, dhm_usage=False,
+        setup=SETUP, default_power_mw=CORNER_POWER_mW, plane_fit_mode=PlaneFitMode.CORNERS, dhm_usage=False,
         camera_capture=CAMERA_CAPTURE, overview_capture=OVERVIEW_CAPTURE, materials={"resin": RESIN}, layer_overhead_s=5.0,
         sys_args=_sys_args(name))
     check_marker_clearance(spec)

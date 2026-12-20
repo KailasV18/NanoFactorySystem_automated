@@ -58,22 +58,22 @@ SUBSTRATE_LABEL: Optional[str] = None          # None: the next free label of th
 TILE_UM = 70.0                                 # tile pitch to check (S2: 63x with the DHM ≤ 70 µm)
 GRID_POINTS = 5                                # n × n points per calibration grid
 DOT_DWELL_S = 0.1                              # exposure of every calibration dot
-DOT_POWER_MW = 0.7
+DOT_POWER_mW = 0.7
 PITCH_UM, DIVISIONS, N_LINES = 2.0, 10, 11     # vernier: main pitch, resolution PITCH_UM / DIVISIONS
-LINE_POWER_MW = 0.7
+LINE_POWER_mW = 0.7
 LINE_VELOCITY_UM_S = 100.0
 CALIBRATION_FOLDER: Optional[Path] = None      # None: next to the attenuator calibration (S5)
-CORNER_POWER_MW = 0.7
+CORNER_POWER_mW = 0.7
 ASK_EACH_STEP = True
 
 
 def _spec(name: str, center: Point2D, structures: list, description: str) -> ExperimentSpec:
     sys_args = default_sys_args()
-    sys_args["layer"]["laserPower"] = CORNER_POWER_MW
+    sys_args["layer"]["laserPower"] = CORNER_POWER_mW
     return ExperimentSpec(
         name=name, description=description, tags=["lab_check", "T213", "T204"], objective=OBJECTIVE, center=center,
         grid=(1, len(structures)), structure_size_um=2 * TILE_UM + 40.0, program_source=ProgramSource.DRAWING,
-        setup="IFOV_off", default_power_mw=CORNER_POWER_MW, plane_fit_mode=PlaneFitMode.CORNERS, dhm_usage=False,
+        setup="IFOV_off", default_power_mw=CORNER_POWER_mW, plane_fit_mode=PlaneFitMode.CORNERS, dhm_usage=False,
         camera_capture=False, materials={"resin": RESIN}, sys_args=sys_args, structures=structures)
 
 
@@ -89,9 +89,9 @@ def calibration_spec(center: Point2D = CENTER_CALIBRATION) -> ExperimentSpec:
 
     return _spec("galvo_calibration", center, [
         StructureSpec("galvo_calibration", GalvoCalibrationStructure(TILE_UM, n=GRID_POINTS, dwell_s=DOT_DWELL_S),
-                      structure_type=StructureType.NORMAL, axes="XYZ", power_mw=DOT_POWER_MW),
+                      structure_type=StructureType.NORMAL, axes="XYZ", power_mw=DOT_POWER_mW),
         StructureSpec("vernier_identity", vernier_structure(None), structure_type=StructureType.NORMAL, axes="XYZ",
-                      power_mw=LINE_POWER_MW)],
+                      power_mw=LINE_POWER_mW)],
         f"T213: galvo-stage point grid ({GRID_POINTS} x {GRID_POINTS}, {TILE_UM:g} um) and uncalibrated "
         f"2 x 2 vernier check")
 
@@ -101,7 +101,7 @@ def check_spec(calibration, center: Point2D = CENTER_CHECK) -> ExperimentSpec:
 
     return _spec("vernier_calibrated", center, [
         StructureSpec("vernier_calibrated", vernier_structure(calibration), structure_type=StructureType.NORMAL,
-                      axes="XYZ", power_mw=LINE_POWER_MW)],
+                      axes="XYZ", power_mw=LINE_POWER_mW)],
         "T213: 2 x 2 vernier check with the new galvo-stage calibration")
 
 

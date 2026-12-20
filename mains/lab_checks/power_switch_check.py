@@ -46,18 +46,18 @@ RESIN_EDGES = [[-2500, 17000], [-100, 27000], [5300, 21100], [-6000, 22000]]    
 CENTER = Point2D(-4000, 25000)                     # LAB: centre of the experiment (absolute stage µm)
 SUBSTRATE_LABEL: Optional[str] = "SZ_2080_test"          # None: the next free label of the user
 DWELLS_S = DEFAULT_DWELLS_S                    # 5 / 20 / 100 / 500 ms after the power command (WAIT MOVEDONE first)
-POWER_LOW_MW, POWER_HIGH_MW = 0.25, 0.75       # first half / second half of every line
+POWER_LOW_mW, POWER_HIGH_mW = 0.25, 0.75       # first half / second half of every line
 LINE_LENGTH_UM, LINE_GAP_UM = 50.0, 5.0        # switch at the middle of the line
 Z_MIN_UM, Z_MAX_UM, SLICE_UM = -1.0, 1.0, 0.2  # z levels around the fitted interface (z = 0)
 REPETITIONS = 6                                # grid cells with the same pattern (5-10)
-CORNER_POWER_MW = 0.7                          # corners, QR code and interface detection
+CORNER_POWER_mW = 0.7                          # corners, QR code and interface detection
 ASK_EACH_STEP = True
 
 
 def structure() -> PowerSwitchLines:
     """ The line group of one grid cell. """
 
-    return PowerSwitchLines(Point3D(0, 0, 0), power_low_mw=POWER_LOW_MW, power_high_mw=POWER_HIGH_MW,
+    return PowerSwitchLines(Point3D(0, 0, 0), power_low_mw=POWER_LOW_mW, power_high_mw=POWER_HIGH_mW,
                             dwells_s=DWELLS_S, line_length_um=LINE_LENGTH_UM, line_gap_um=LINE_GAP_UM,
                             z_min_um=Z_MIN_UM, z_max_um=Z_MAX_UM, slice_um=SLICE_UM, objective=OBJECTIVE)
 
@@ -79,18 +79,18 @@ def experiment_spec(center: Point2D = CENTER, repetitions: int = REPETITIONS) ->
         raise ValueError(f"REPETITIONS must be between 5 and 10, not {repetitions}")
     sys_args = default_sys_args()
     sys_args["attenuator"]["fitKind"] = "quadratic"
-    sys_args["layer"]["laserPower"] = CORNER_POWER_MW
+    sys_args["layer"]["laserPower"] = CORNER_POWER_mW
     return ExperimentSpec(
         name="t148_power_switch",
-        description=f"T148: {LINE_LENGTH_UM:g} um lines switching {POWER_LOW_MW:g} -> {POWER_HIGH_MW:g} mW at the "
+        description=f"T148: {LINE_LENGTH_UM:g} um lines switching {POWER_LOW_mW:g} -> {POWER_HIGH_mW:g} mW at the "
                     f"middle, no pause and dwell {', '.join(f'{d * 1000:g} ms' for d in DWELLS_S)}, "
                     f"z {Z_MIN_UM:g}..{Z_MAX_UM:g} um, {repetitions} repetitions",
         tags=["lab_check", "T148", "D9"], objective=OBJECTIVE, center=center, grid=(2, math.ceil(repetitions / 2)),
         structure_size_um=60.0, program_source=ProgramSource.DRAWING, setup="IFOV_on",
-        default_power_mw=CORNER_POWER_MW, plane_fit_mode=PlaneFitMode.CORNERS, dhm_usage=False, camera_capture=True,
+        default_power_mw=CORNER_POWER_mW, plane_fit_mode=PlaneFitMode.CORNERS, dhm_usage=False, camera_capture=True,
         materials={"resin": RESIN}, sys_args=sys_args,
         structures=[StructureSpec("power_switch", structure(), structure_type=StructureType.IFOV, axes="XYZ",
-                                  power_mw=POWER_LOW_MW, repeat=repetitions - 1)])
+                                  power_mw=POWER_LOW_mW, repeat=repetitions - 1)])
 
 
 def substrate_spec(data_root: Optional[Path] = None) -> SubstrateSpec:
