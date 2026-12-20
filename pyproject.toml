@@ -32,6 +32,7 @@ dependencies = [
     "shapely>=2.0",
     "trimesh",
     "h5py",
+    "numba>=0.61",  # contour-following walk of z-following (optional at run time: plain Python fallback)
 ]
 
 classifiers = [

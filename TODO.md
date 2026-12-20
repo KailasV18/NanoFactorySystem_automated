@@ -357,6 +357,7 @@ defaults; afterwards path-optimised hatching (T276). The existing modes of `Heig
     measured basis from T275) is approved; the implementation todos are added.
 
 - [ ] T278: Statistics of the real DOE PNG in z-following mode (follow-up of T274) [phase: 13]
+  - Note 2026-12-20: first preview on the lab PC ran (52 min, numbers in `Z_FOLLOWING_SLICING.md` §9a); after T282 install Numba on the lab PC (`pip install numba`) and repeat for the timing.
   - Priority: high
   - Size: S
   - Depends on: T274; lab PC (the PNG `surface_16bit.png` is only there); better after T277
@@ -846,6 +847,7 @@ defaults; afterwards path-optimised hatching (T276). The existing modes of `Heig
 ## Done
 
 - [x] T281: Contour-following paths for the z-following tops (brought forward from T276, maintainer 2026-12-19) — 2026-12-19 — `slicer/contour_paths.walk_paths` visits every grid point of a surface sub-layer once (Warnsdorff walk along the border of the area still to write, Z ramps within `max_slope`, nearest-point jumps); `path_mode="contour"`; 500 µm synthetic DOE: tops 352 k → 101 k paths, jumps 336 → 26 s, whole print 56.5 → 51.5 min — commits: `755634e`, `26cba09`, `1f903ff`.
+- [x] T282: Speed up the z-following preview and program generation (maintainer request 2026-12-20, real DOE preview took 52 min) — 2026-12-20 — contour walk compiled with Numba (block search for the nearest free point, plain-Python fallback), raster lines and flat-layer program text vectorised (goldens unchanged); synthetic 1000 px DOE: preview 206 s → 6 s, programs 33 s → 8 s — commits: `b09426d`, `3f91d31`.
 - [x] T280: Correct the z-following layer model (maintainer correction 2026-12-19) — 2026-12-19 — planes k·Δ, tops in height steps `z_step` inside their layer, g only against one double exposure; each layer a bulk and a surface sub-layer; `bulk_hatch`; goldens re-recorded on purpose; design §3–§5, §9a — commits: `26cba09`, `1f903ff`, `3349d09`.
 - [x] T279: Count jumps in the z-following statistics (found during T274) — 2026-12-19 — every mode reports jumps and jump time per layer with the move model of `estimate_program_s` (checked layer by layer against it within 1e-9 s); `total_time_min`, and `time_ratio` on total times; synthetic 200 µm DOE: 13.8 → 9.95 min (band) — commits: `59b2f13`.
 - [x] T277: Build z-following paths from arrays (found during T274) — 2026-12-19 — whole layers at once (`zfollow.layer_paths`, batch Douglas–Peucker, vectorised serpentine, `IFOV_PolyLines.from_vertex_array`, blocks of lines below 1 GB); program text unchanged (two new z-following golden cases recorded with the new code pass with the old one); 800 × 800 px statistics 107 → 1.8 s; 2000 × 2000 px programs 33 s (uniform 85 s) — commits: `017e9b5`.

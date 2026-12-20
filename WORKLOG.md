@@ -4872,3 +4872,17 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `test_golden_programs.py`, `test_height_map.py`, `test/slicer/`, `test_main_png.py` (incl. slow dry runs), `test_z_follow_check.py`, `test_time_estimate.py`: 155 passed; tests of the renamed scripts (lab checks, parametertest, testprint, hollow_rect, gp01, golden base, ifov laser test, main_3D_model, ported scripts): 265 passed, 1 skipped
 - **Commits:** `5000c50` fix(height_map): remove bulk power and bulk hatch from z-following [T280], `b716814` refactor(mains): spell power constants in mW, not MW, everywhere [T280]
 - **Follow-ups:** none; T275 lab comparison now runs with one power for socket, planes and tops
+
+### 2026-12-20 19:43 CET — [T282] Speed up the z-following preview and program generation
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/aerobasic/slicer/contour_paths.py`: walk as Numba kernel; nearest free point by a ring search over 8 × 8 blocks (ties: smallest grid index) instead of a k-d tree; `merge_straight_runs` vectorised; plain-Python fallback without Numba (warning)
+  - `nanofactorysystem/aerobasic/programs/drawings/height_map.py`: `raster_segment_array` (all raster segments of a layer at once); `raster_segments` wraps it; `statistics()` and `iterate_layers` use arrays; flat layers written via `IFOV_PolyLines.from_vertex_array` (same text as `IFOV_Lines`); unused import removed
+  - `test/slicer/test_contour_paths.py`: block search against brute force; plain-Python kernel equals the compiled one
+  - `test/test_aerobasic/test_height_map.py`: vectorised raster segments equal the former per-line loop
+  - `pyproject.toml`: `numba>=0.61`
+  - `docs/design/Z_FOLLOWING_SLICING.md`: §6.6 search and Numba; §9a real DOE numbers (lab PC preview: 48 layers, 29 h vs 66 h uniform, 52 min preview) and timings
+  - `TODO.md`: T282 done; note at T278
+- **Tests:** all tests that use `HeightMap_IFOV`, the contour paths or `main_PNG` (14 files) plus goldens, `test/slicer/`, `test_time_estimate.py`: 265 passed, 1 skipped; contour, height-map and golden tests with the Numba import blocked: 86 passed, 1 skipped. All height-map goldens unchanged. Timings (synthetic Fresnel DOE, 0.25 µm px): 1000 px preview incl. comparison 206 s → 6 s, program text 33 s → 8 s; 4096 px preview 80 s (extrapolated 8192 px: about 5–6 min instead of 52 min). Old/new walk on 30 random grids: identical in 10, the others differ only by tie choices of the next start point (jump lengths on both sides).
+- **Commits:** `b09426d` perf(slicer): compile the contour-following walk with Numba [T282], `3f91d31` perf(height_map): vectorise raster lines and flat-layer program text [T282]
+- **Follow-ups:** lab PC needs `pip install numba` (or `pip install -e .`); remaining cost at print time is the program text of ~90 M vertices and the splitting/loading of the parts (unchanged, measure on the lab PC)

@@ -8,7 +8,7 @@
 A height map is a 2D array of heights in µm above the socket. The structure
 is a socket that covers the whole image plus, above it, one raster layer per
 slice that contains the pixels which are still part of the structure at that
-height. Every layer is one IFOV program (``IFOV_Lines``), written exactly like
+height. Every layer is one IFOV program (the text of ``IFOV_Lines``), written exactly like
 the other IFOV structures (``Rectangle2D_IFOV``, ``BinaryGrating_IFOV``).
 
 Geometry (structure coordinates, µm, relative to ``center``)::
@@ -59,7 +59,7 @@ from typing import Any, Iterator, Optional, Sequence
 import numpy as np
 
 from nanofactorysystem.aerobasic.programs.drawings.base import DrawableObject, IFOV_AeroBasicProgram, encode_json_value
-from nanofactorysystem.aerobasic.programs.drawings.lines import (IFOV_Z_SPEED_MM_S, HatchingDirection, IFOV_Lines,
+from nanofactorysystem.aerobasic.programs.drawings.lines import (IFOV_Z_SPEED_MM_S, HatchingDirection,
                                                                  IFOV_PolyLines, ifov_writing_speed_mm_s)
 from nanofactorysystem.devices.coordinate_system import CoordinateSystem, Point2D, Point3D
 
@@ -584,30 +584,44 @@ class HeightMap_IFOV(DrawableObject):
         """ Raster lines of one layer as (start, end) points in µm relative to the structure center.
 
         ``hatch_size`` overrides the line distance (default: ``self.hatch_size``, else the pixel pitch).
+        The same segments as :meth:`raster_segment_array`, as points.
+        """
+
+        return [(Point2D(x0, y0), Point2D(x1, y1))
+                for x0, y0, x1, y1 in self.raster_segment_array(mask, direction, hatch_size).tolist()]
+
+    def raster_segment_array(self, mask: np.ndarray, direction: HatchingDirection,
+                             hatch_size: Optional[float] = None) -> np.ndarray:
+        """ Raster lines of one layer as an (N, 4) array [x0, y0, x1, y1] in µm, in writing order.
+
+        Every sampled pixel line is split into its runs of True pixels; runs shorter than
+        ``min_segment_length`` are dropped; with ``serpentine`` every second non-empty line is written
+        backwards. Vectorised over the whole layer (no Python loop per line or segment).
         """
 
         positions, index, get_line, along_pitch, along_extent, to_xy = self._raster_lines(direction, hatch_size)
-        make_point = lambda s, p: Point2D(*to_xy(s, p))
-
-        segments = []
-        forward = True
-        for position, i in zip(positions, index):
-            runs = _runs(get_line(mask, i))
-            if len(runs) == 0:
-                continue
-            starts = -along_extent / 2 + runs[:, 0] * along_pitch
-            ends = -along_extent / 2 + runs[:, 1] * along_pitch
-            keep = (ends - starts) >= self.min_segment_length
-            starts, ends = starts[keep], ends[keep]
-            if len(starts) == 0:
-                continue
-            line = [(make_point(float(s), float(position)), make_point(float(e), float(position)))
-                    for s, e in zip(starts, ends)]
-            if self.serpentine and not forward:
-                line = [(end, start) for start, end in reversed(line)]
-            segments += line
-            forward = not forward
-        return segments
+        lines = get_line(np.asarray(mask, dtype=bool), index)  # one row per raster line, in writing order
+        if direction == HatchingDirection.X:
+            lines = lines.T
+        padded = np.zeros((lines.shape[0], lines.shape[1] + 2), dtype=np.int8)
+        padded[:, 1:-1] = lines
+        line_of, edge = np.nonzero(np.diff(padded, axis=1))
+        line_of, run_start, run_end = line_of[0::2], edge[0::2], edge[1::2]
+        starts = -along_extent / 2 + run_start * along_pitch
+        ends = -along_extent / 2 + run_end * along_pitch
+        keep = (ends - starts) >= self.min_segment_length
+        line_of, starts, ends = line_of[keep], starts[keep], ends[keep]
+        if self.serpentine and len(line_of):
+            first = np.ones(len(line_of), dtype=bool)
+            first[1:] = line_of[1:] != line_of[:-1]
+            backwards = (np.cumsum(first) - 1) % 2 == 1  # every second non-empty line
+            order = np.lexsort((np.where(backwards, -np.arange(len(line_of)), np.arange(len(line_of))), line_of))
+            line_of, starts, ends, backwards = line_of[order], starts[order], ends[order], backwards[order]
+            starts, ends = np.where(backwards, ends, starts), np.where(backwards, starts, ends)
+        across = positions[line_of]
+        x0, y0 = to_xy(starts, across)
+        x1, y1 = to_xy(ends, across)
+        return np.column_stack((x0, y0, x1, y1)).astype(float).reshape(-1, 4)
 
     def _raster_lines(self, direction: HatchingDirection, hatch_size: Optional[float]):
         """ Raster geometry of one direction.
@@ -788,9 +802,11 @@ class HeightMap_IFOV(DrawableObject):
             if self.alternating_hatch:
                 direction = direction.flip()
 
-    def _layer_geometry(self) -> Iterator[tuple[int, str, float, HatchingDirection, Optional[list], Optional[list]]]:
-        """ Per layer ``(index, kind, z, direction, segments, paths)``: 2D segments for flat layers, 3D paths
-        (Z relative to the plane z) for z-following surface layers; the other one is None. """
+    def _layer_geometry(self) -> Iterator[tuple[int, str, float, HatchingDirection, Optional[np.ndarray],
+                                                 Optional[tuple]]]:
+        """ Per layer ``(index, kind, z, direction, segments, paths)``: 2D segments as (N, 4) array
+        (:meth:`raster_segment_array`) for flat layers, 3D paths (Z relative to the plane z) for z-following
+        surface layers; the other one is None. """
 
         directions = self._directions()
         for index, ((kind, z, mask), k) in enumerate(zip(self.layers(), self._layer_numbers)):
@@ -807,7 +823,7 @@ class HeightMap_IFOV(DrawableObject):
                                                        z_reference=exposure.plane_um)
                 yield index, kind, z, direction, None, paths
             else:
-                yield index, kind, z, direction, self.raster_segments(mask, direction, hatch), None
+                yield index, kind, z, direction, self.raster_segment_array(mask, direction, hatch), None
 
     def iterate_layers(self, coordinate_system: CoordinateSystem) -> Iterator[IFOV_AeroBasicProgram]:
         for index, kind, z, direction, segments, paths in self._layer_geometry():
@@ -815,10 +831,12 @@ class HeightMap_IFOV(DrawableObject):
             contour = paths is not None and self.path_mode == "contour"
             pattern = "contour-following" if contour else f"hatching {direction.name}"
             if paths is None:
-                if not segments:
+                if not len(segments):
                     continue
-                drawing = IFOV_Lines(reference_point=reference, lines=segments, velocity=self.velocity,
-                                     power=self.layer_power(kind))
+                # one 2-vertex path per raster line: the same text as IFOV_Lines, written vectorised
+                drawing = IFOV_PolyLines.from_vertex_array(reference, segments.reshape(-1, 2),
+                                                           np.arange(0, 2 * len(segments) + 1, 2),
+                                                           velocity=self.velocity, power=self.layer_power(kind))
                 content = f"{len(segments)} lines"
             else:
                 vertices, offsets = paths
@@ -861,11 +879,10 @@ class HeightMap_IFOV(DrawableObject):
         for index, kind, z, direction, segments, paths in self._layer_geometry():
             speed = self.layer_speed(kind) or objective_speed
             if paths is None:
-                length = sum(math.dist((a.X, a.Y), (b.X, b.Y)) for a, b in segments)
+                length = float(np.hypot(segments[:, 2] - segments[:, 0], segments[:, 3] - segments[:, 1]).sum())
                 layer = {"kind": kind, "z_um": z, "lines": len(segments), "length_um": length}
-                starts = np.array([(a.X, a.Y, 0.0) for a, _ in segments]).reshape(-1, 3)
-                ends = np.array([(b.X, b.Y, 0.0) for _, b in segments]).reshape(-1, 3)
-                layer |= _jumps(starts, ends, speed)
+                flat = np.zeros((len(segments), 1))
+                layer |= _jumps(np.hstack((segments[:, :2], flat)), np.hstack((segments[:, 2:], flat)), speed)
                 if self.is_z_following:
                     layer |= {"vertices": 2 * len(segments), "z_range_um": 0.0, "time_s": length / 1000 / speed}
             else:
