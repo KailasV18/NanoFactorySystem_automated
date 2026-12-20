@@ -106,3 +106,24 @@ def test_window_connects_dummy_devices_and_locks_the_run(qtbot, tmp_path):
     # no stale positions after disconnecting (T229 a)
     assert win.devices.positions == {} and win.devices.position_labels["x"].text() == "–"
     win.close()
+
+
+def test_window_connects_without_dhm_when_the_config_switches_it_off(qtbot, tmp_path):
+    """``dhm.usage = false`` in the config: no DHM is opened (T282)."""
+    from PySide6.QtCore import QSettings
+
+    from nanofactorysystem.config import DEFAULT_CONFIG, use_config
+    from nanofactorysystem.gui.app import SystemWindow
+
+    config = {**DEFAULT_CONFIG, "dhm": {"usage": False}}  # no host / port: a DHM open would fail
+    with use_config(config):
+        win = SystemWindow(session_path=tmp_path / "s.json",
+                           settings=QSettings(str(tmp_path / "s.ini"), QSettings.IniFormat))
+        qtbot.addWidget(win)
+        win.set_operator("Test")
+        assert win.connect_devices("DUMMY")
+        qtbot.waitUntil(lambda: win.backend == "DUMMY", timeout=20000)
+        assert win.system_worker.system.dhm is None
+        win.disconnect_devices()
+        qtbot.waitUntil(lambda: win.backend == "disconnected", timeout=20000)
+        win.close()

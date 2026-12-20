@@ -289,6 +289,12 @@ class SystemWindow(AppWindow):
         objective = objective or (model.spec.objective if model else "Zeiss 20x")
         z_max = (model.spec.z_max_um if model and model.spec.z_max_um else None)             or OBJECTIVE_DEFAULTS[objective].z_max_um
         sys_args = {"controller": {"zMax": float(z_max)}}  # the z limit of the objective (safety)
+        # System reads the DHM switch only from its runtime arguments; take it from the config
+        # (``dhm.usage``) so a lab PC without a DHM connects without one (T282)
+        from ..config import sysConfig
+
+        if "usage" in sysConfig.section("dhm"):
+            sys_args["dhm"] = {"usage": bool(sysConfig.section("dhm")["usage"])}
         if backend == "REAL":
             ask = ask or (lambda q: QMessageBox.question(self, "NanoFactory", q) == QMessageBox.Yes)
             if not ask(self.tr("Connect to the REAL hardware (user {u}, {o})? Only after the lab check "
