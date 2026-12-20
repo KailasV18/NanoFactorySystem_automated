@@ -324,8 +324,11 @@ walk (`slicer/contour_paths.walk_paths`):
 - a step to another height stays laser-on (Z ramp) if |dz| / step ≤ `max_slope` ("auto": Z speed / writing
   speed; one level of 0.05 µm over 0.25 µm is a slope of 0.2 = the 63x limit), else the path ends (`split`;
   `steep_mode="hold"` does not apply here);
-- when no neighbour is left, the next path starts at the nearest free point (k-d tree; laser off);
+- when no neighbour is left, the next path starts at the nearest free point (laser off; equal distances: the
+  smallest grid index), found by a search over blocks of 8 × 8 points that skips empty blocks;
 - straight runs become one move; a single point a short line across its cell.
+- the walk is compiled with Numba (T282; a 2048 µm map at 0.25 µm has 64 M grid points); without Numba the
+  same code runs as plain Python, correct but slow (a warning is logged).
 
 So no grid point is written twice and none is left out (checked by tests), the laser stays on along long paths and
 the jumps are short. Rejected on the way: offset contours of the distance transform (Euclidean or chessboard rings)
@@ -422,8 +425,14 @@ jumps between paths and without layer overhead**.
 
 Tops of the 500 µm DOE: raster 352 k paths, 336 s jumps; contour 101 k paths, 26 s jumps (the written length is the
 same, it is set by the area). The rest is socket and planes: `socket_hatch_size` is the lever there (planes use
-`hatch_size`, Z15). `statistics()` takes 42 s (raster) / 73 s (contour) for 2000 × 2000 px incl. the uniform
-comparison.
+`hatch_size`, Z15). `statistics()` took 42 s (raster) / 73 s (contour) for 2000 × 2000 px incl. the uniform
+comparison before T282.
+
+Real DOE `surface_16bit.png` (8192 × 8192 px, 2048 µm, 6 µm, lab PC 2026-12-20, `band`, contour): 48 layers
+(13 socket, 18 surface), 29 h (socket 12.1 h, planes 7.5 h writing + 7.5 h jumps, tops 1.8 h) against 66 h
+uniform at 0.1 µm (43 %); the preview took 52 min. T282 (Numba walk, vectorised raster lines and flat-layer
+program text) on a synthetic 1000 × 1000 px DOE: preview 206 s → 6 s, programs 33 s → 8 s; 4096 × 4096 px
+preview 80 s.
 
 ## 10. Later
 

@@ -103,3 +103,42 @@ def test_merge_keeps_corners_and_path_ends():
     merged = merge_straight_runs(vertices, np.array([0, 4, 6]))
     np.testing.assert_allclose(merged.vertices, [[0, 0, 0], [2, 0, 0], [2, 1, 0], [5, 5, 1], [6, 5, 1]])
     assert merged.offsets.tolist() == [0, 3, 5]
+
+
+def test_nearest_free_point_is_the_nearest_with_the_smallest_index_on_ties():
+    # the block search (compiled with Numba when installed) against a brute-force search
+    from nanofactorysystem.aerobasic.slicer import contour_paths as module
+
+    rng = np.random.default_rng(11)
+    for _ in range(40):
+        rows, cols = rng.integers(1, 40, 2)
+        free = rng.random(rows * cols) < rng.uniform(0.01, 0.5)
+        if not free.any():
+            continue
+        block = int(rng.integers(1, 6))
+        counts = np.zeros(((rows + block - 1) // block, (cols + block - 1) // block), dtype=np.int64)
+        for index in np.flatnonzero(free):
+            counts[index // cols // block, index % cols // block] += 1
+        pu, pv = 0.25, float(rng.choice([0.25, 0.4]))
+        pos = rng.uniform(-2, max(rows, cols) * 0.5, 2)
+        found = module._nearest_free(free, counts, rows, cols, block, pu, pv, pos[0], pos[1])
+        candidates = np.flatnonzero(free)
+        d2 = ((candidates % cols + 0.5) * pu - pos[0]) ** 2 + ((candidates // cols + 0.5) * pv - pos[1]) ** 2
+        assert found == candidates[np.lexsort((candidates, d2))[0]]
+
+
+def test_plain_python_walk_equals_the_compiled_one():
+    # without Numba the same kernel runs as plain Python: both give the same paths
+    from nanofactorysystem.aerobasic.slicer import contour_paths as module
+
+    if not module.HAVE_NUMBA:
+        pytest.skip("Numba not installed: only the plain-Python kernel exists")
+    rng = np.random.default_rng(12)
+    z = np.round(rng.uniform(0, 0.3, (17, 23)) / 0.05) * 0.05
+    z[rng.random(z.shape) < 0.3] = np.nan
+    heights, free = np.nan_to_num(z).ravel(), np.isfinite(z).ravel()
+    args = (heights, None, 17, 23, 0.25, 0.25, np.full(8, 0.5), 1.0, 2.0, 1e-6, module._STEP_ROWS,
+            module._STEP_COLS, module._BLOCK)
+    compiled = module._walk(*(args[:1] + (free.copy(),) + args[2:]))
+    plain = module._walk.py_func(*(args[:1] + (free.copy(),) + args[2:]))
+    assert all(np.array_equal(a, b) for a, b in zip(compiled, plain))
