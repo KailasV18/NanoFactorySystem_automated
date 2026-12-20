@@ -94,7 +94,7 @@ session 2026-11-17/18, master plan v0.4). Still deferred and relevant here:
 | PTD-01 D9 | Does `SET_POWER` inside a running program wait for the attenuator? (`docs/design/TEST_PRINT_PTD01.md` §12.1) | lab check T148 (lines only, several dwell levels) before the parameter tests | `dwell_after_power_s` value; T149 |
 | GUI-E11 | Whether and how a system-wide axis convention is introduced (sketch of 2026-12-02 is an observation only); which axis the `sample` frame mirrors per drop direction; camera and DHM-camera orientation | after the checks of T183 and F44 | T185; any change of a convention |
 | T206-a | Mail server, port / security and account for the operator mail (`docs/guides/MAIL_NOTIFICATION.md`) | maintainer (IT of the institute) | lab check A9.3 of T206 |
-| P1–P5 (T276) | Paths of the z-following planes (raster / cells / per plane the faster / contour), contour as option, default of the tops, seam offsets and lag compensation, scope (`docs/design/PATH_OPTIMIZED_HATCHING.md` §4) | maintainer; P4 after T275 | implementation of T276 |
+| P3–P5 (T276) | (P1/P2 decided 2026-12-20, T283) Default of the tops, seam offsets and lag compensation, scope of the cells (also uniform / adaptive) (`docs/design/PATH_OPTIMIZED_HATCHING.md` §4) | maintainer; P4 after T275 | implementation of T276 |
 
 ## Decided
 
@@ -354,12 +354,19 @@ defaults; afterwards path-optimised hatching (T276). The existing modes of `Heig
   - Depends on: T275
   - Note: contour-following paths for the tops were brought forward (T281, `Z_FOLLOWING_SLICING.md` §6.6).
   - Status 2026-12-20: draft `docs/design/PATH_OPTIMIZED_HATCHING.md` (`8a501f7`) with the computed basis of the real DOE (planes: raster 7.5 h jumps, cells ~1 h, contour 0.24 h but 5× program lines); waits for the maintainer's decisions P1–P5; seam offsets / lag compensation still need T275.
+  - Status 2026-12-20 (later): P1/P2 decided and implemented (T283, `5b5951e`); open: P3–P5 (default of the tops, seam offsets and lag compensation after T275, cells also in uniform/adaptive mode).
   - Done when: `docs/design/PATH_OPTIMIZED_HATCHING.md` (plane offsets per path against seams, lag compensation,
     ordering with the time model incl. Z, contour or mixed-direction paths for the planes if T275 shows a benefit;
     measured basis from T275) is approved; the implementation todos are added.
 
 
 ### Phase B — Backlog (from T19 `todo_notes.md`, lab checks, follow-ups)
+
+- [ ] T284: `test_scripts_ship_with_the_switch_off[main.py]` fails since the lab commit `bd1b063` (`AXIS_EXERCISE = True` in `mains/main.py`) (found during T283) [phase: B]
+  - Priority: low
+  - Size: S
+  - Depends on: maintainer
+  - Done when: the maintainer decided whether `main.py` ships with the exercise on (then the test lists the exception) or the lab value is reset to False before committing; the test passes.
 
 - [ ] T261: `Aerotech3200.home()` can leave Y away from 0 (found during T69, lab review 2026-12-18) [phase: B]
   - Priority: medium
@@ -829,6 +836,7 @@ defaults; afterwards path-optimised hatching (T276). The existing modes of `Heig
 ## Done
 
 - [x] T281: Contour-following paths for the z-following tops (brought forward from T276, maintainer 2026-12-19) — 2026-12-19 — `slicer/contour_paths.walk_paths` visits every grid point of a surface sub-layer once (Warnsdorff walk along the border of the area still to write, Z ramps within `max_slope`, nearest-point jumps); `path_mode="contour"`; 500 µm synthetic DOE: tops 352 k → 101 k paths, jumps 336 → 26 s, whole print 56.5 → 51.5 min — commits: `755634e`, `26cba09`, `1f903ff`.
+- [x] T283: Write the z-following planes cell by cell (decision P1/P2 of T276, maintainer 2026-12-20) — 2026-12-20 — `plane_path_mode` raster / cells / auto / contour (library default raster, `main_PNG` auto), `slicer/raster_cells.py`; real DOE 22.3 h instead of 28.9 h (plane jumps 0.95 h instead of 7.5 h), program lines unchanged; existing goldens unchanged, new golden for cells — commits: `5b5951e`.
 - [x] T278: Statistics of the real DOE PNG in z-following mode — 2026-12-20 — band/surface × max_slope auto/None of `surface_16bit.png` (8192 px, 2048 µm): 28.8–29.6 h vs 66.5 h uniform, socket 42 %, planes 52 % (half of it jumps), tops 6 %; 81–93 M program lines, ~200 parts at 500 k lines; band/auto on the lab PC, the others on the same PNG on the development PC (identical band/auto result) — commits: `9e5a43d`.
 - [x] T274: `main_PNG.py` settings, statistics of the real DOE and operator notes — 2026-12-20 — settings, preview and operator notes (`88f32c9`, `b65dd4e`), real-DOE statistics via T278 (`9e5a43d`); `BULK_POWER_MW` dropped by Z15.
 - [x] T282: Speed up the z-following preview and program generation (maintainer request 2026-12-20, real DOE preview took 52 min) — 2026-12-20 — contour walk compiled with Numba (block search for the nearest free point, plain-Python fallback), raster lines and flat-layer program text vectorised (goldens unchanged); synthetic 1000 px DOE: preview 206 s → 6 s, programs 33 s → 8 s — commits: `b09426d`, `3f91d31`.
