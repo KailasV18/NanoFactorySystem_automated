@@ -69,7 +69,7 @@ SHOW_PLOTS = True                                    # layout plot window (must 
 
 # LAB: print parameters from the parameter tests (lab block LP4); set PARAMETERS_FROM_LP4 = True after entering them
 PARAMETERS_FROM_LP4 = False
-POWER_MW = {"Zeiss 63x": 0.5, "Zeiss 20x": 1.0}      # placeholder values until LP4
+POWER_mW = {"Zeiss 63x": 0.5, "Zeiss 20x": 1.0}      # placeholder values until LP4
 HATCH_UM = {"Zeiss 63x": 0.2, "Zeiss 20x": 0.4}      # placeholder values until LP4
 SLICE_UM = 0.25                                      # every height of GP-01 is a multiple of 0.25 µm
 SUBSTRATE_OVERLAP_UM = 1.0                           # socket written into the substrate (adhesion)
@@ -307,7 +307,7 @@ def structures(objective: str) -> list[StructureSpec]:
         if name is None:
             entries.append(StructureSpec.empty())
             continue
-        power = POWER_MW[objective]
+        power = POWER_mW[objective]
         call = gp01_structure(name=name, objective=objective, power_mw=power, hatch_um=HATCH_UM[objective])
         entries.append(StructureSpec(name, factory=call, power_mw=power, axes="XYZ",
                                      structure_type=StructureType.IFOV))

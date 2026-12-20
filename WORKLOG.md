@@ -4857,3 +4857,18 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Commits:** `c5617da` feat(main_PNG): coarser, stronger bulk planes; power names in mW [T280]
 - **Follow-ups:** other scripts still use `*_POWER_MW` (galvo_stage_check, new_features_check, power_switch_check, main_3D_model, parametertest/common, chain_hollow_rect): rename on request; T275 sets the bulk values.
 
+### 2026-12-20 10:43 CET — [T280] Remove bulk power and bulk hatch; power constants in mW everywhere
+- **Status:** done
+- **Changes:**
+  - `nanofactorysystem/aerobasic/programs/drawings/height_map.py`: `bulk_power` and `bulk_hatch` removed (parameters, attributes, JSON keys, docstrings); `layer_power` returns `power` for every kind; the planes use `hatch_size`
+  - `mains/main_PNG.py`: `BULK_POWER_mW` (0.35) and `BULK_HATCH_UM` (0.5) removed; they had been set without asking the maintainer
+  - `test/test_aerobasic/test_height_map.py`: one-power test replaces the bulk power / bulk hatch tests; bulk arguments removed
+  - `test/test_aerobasic/test_golden_programs.py`: z-following band and contour cases without bulk
+  - `test/golden/height_map_z_following_band_63x.txt`, `test/golden/height_map_z_following_contour_63x.txt`: re-recorded on purpose (plane/socket power 2.0 → 1.0 mW, contour plane line distance 1.0 → 0.5 µm)
+  - `test/integration/test_main_png.py`: one power for socket, planes and tops
+  - `docs/design/Z_FOLLOWING_SLICING.md`: decision Z15 (no bulk power), Z14 revised, §1, §3.5, §5, §9a
+  - `mains/main_3D_model.py`, `mains/lab_checks/galvo_stage_check.py`, `mains/lab_checks/new_features_check.py`, `mains/lab_checks/power_switch_check.py`, `mains/parametertest/common.py`, `mains/parametertest/README.md`, `mains/Experiments/hollow_rect/chain_hollow_rect.py`, `mains/Experiments/golden_base/gp01.py`, `mains/Experiments/chain_rectangle_doe_lens.py`, `mains/Experiments/ifov_laser_test.py`, `mains/Experiments/old_experiment/focal_points/z_line_focal_points.py`, `nanofactorysystem/testprint/inputs.py`, `test/integration/test_lab_check.py`, `docs/guides/GOLDEN_BASE.md`: uppercase power constants `…_MW` → `…_mW` (lowercase `power_mw` API arguments unchanged)
+  - `TODO.md`: Z15 decided; T274 done-when updated
+- **Tests:** `test_golden_programs.py`, `test_height_map.py`, `test/slicer/`, `test_main_png.py` (incl. slow dry runs), `test_z_follow_check.py`, `test_time_estimate.py`: 155 passed; tests of the renamed scripts (lab checks, parametertest, testprint, hollow_rect, gp01, golden base, ifov laser test, main_3D_model, ported scripts): 265 passed, 1 skipped
+- **Commits:** `5000c50` fix(height_map): remove bulk power and bulk hatch from z-following [T280], `b716814` refactor(mains): spell power constants in mW, not MW, everywhere [T280]
+- **Follow-ups:** none; T275 lab comparison now runs with one power for socket, planes and tops

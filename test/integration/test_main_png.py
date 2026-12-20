@@ -123,17 +123,17 @@ def test_z_following_settings(main_png, monkeypatch):
     # T274: SLICING_MODE = "z_following" passes the z-following block to HeightMap_IFOV
     # switching the mode is the only change: SLICE_UM (0.5 here) stays the uniform layer height
     monkeypatch.setattr(main_png, "SLICING_MODE", "z_following")
-    monkeypatch.setattr(main_png, "BULK_POWER_mW", 0.4)
     height_map = main_png.structure()
     assert height_map.is_z_following and height_map.slice_size == 0.35
     assert (height_map.z_method, height_map.min_top_gap, height_map.max_slope) == ("band", 0.1, "auto")
-    assert height_map.layer_power("bulk") == 0.4 and height_map.layer_power("surface") == main_png.POWER_mW
+    # one power for socket, planes and tops (no bulk power, maintainer decision 2026-12-20)
+    assert {height_map.layer_power(kind) for kind in ("socket", "bulk", "surface")} == {main_png.POWER_mW}
     stats = main_png.run(preview_only=True, dry=True)
     # the preview compares with uniform slicing at SLICE_UM
     assert stats["surface_layers"] >= 1
     assert stats["uniform_comparison"]["slice_size_um"] == main_png.SLICE_UM
     assert height_map.low_columns == "print"  # decision Z5b
-    assert (height_map.z_step, height_map.path_mode, height_map.bulk_hatch) == (0.05, "contour", 0.5)
+    assert (height_map.z_step, height_map.path_mode) == (0.05, "contour")
 
 
 def test_default_settings_keep_the_old_modes(main_png, monkeypatch):

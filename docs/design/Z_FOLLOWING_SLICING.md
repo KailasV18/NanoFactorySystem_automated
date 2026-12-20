@@ -20,7 +20,8 @@ slicing distance is set by the operator.
 - A **slicing distance** Δ is set (e.g. 0.35 µm): the planes are Δ apart, a 3.5 µm structure has 10 layers.
 - Inside a layer the tops are written at their height in steps s (e.g. 0.05 µm, 7 levels in 0.35 µm): the path moves
   in A, B **and Z** while the laser stays on, Z moves at most Δ − s inside a layer.
-- Bulk is written in flat planes; layers without any top point (socket, pure bulk) use a higher power.
+- Bulk is written in flat planes. Socket, planes and tops use the same power and line distance (no separate bulk
+  power, Z15); only the socket has its own slice and hatch.
 
 Two methods share the same exposures and differ in which layer writes the top of a column (`z_method`):
 
@@ -97,7 +98,7 @@ Every layer k is written as two programs: first the flat plane (`bulk`), then th
 
 | | layer k (k = 0 … K − 1) | power |
 |---|---|---|
-| `band` | plane z_k for the columns with j > k, or j = k and not skipped; then the tops of the columns with j = k, at z_k + o | plane `bulk_power`, tops `power` |
+| `band` | plane z_k for the columns with j > k, or j = k and not skipped; then the tops of the columns with j = k, at z_k + o | `power` (plane and tops) |
 | `surface` | plane z_k as in `band`; only the last layer writes tops: every top of the structure | as `band` |
 
 K = ⌊t_max / Δ⌋ + 1 for both methods (layer 0 is the socket top). Z range of the tops of a `band` layer: 0 … Δ − s
@@ -123,10 +124,9 @@ whole height of the map.
 ### 3.5 Power, speed and line distance per sub-layer
 
 - `surface` sub-layers (tops) use `power` and `surface_speed` (§6.5), and the paths of `path_mode` (§6.6).
-- `bulk` sub-layers (planes) and the socket use `bulk_power` (default: `power`); the planes use `bulk_hatch` as line
-  distance (default `hatch_size`), the socket keeps `socket_slice_size` / `socket_hatch_size`. A larger `bulk_hatch`
-  with a higher `bulk_power` is the lever on the bulk writing time (the written length of a plane is its area /
-  line distance whatever the path order).
+- `bulk` sub-layers (planes) and the socket use the same `power`; the planes use `hatch_size` as line distance, the
+  socket keeps `socket_slice_size` / `socket_hatch_size` (Z15: no bulk power, no bulk hatch; a bulk written
+  differently from the tops would need more layers, because bulk and the top layer get in each other's way).
 - One power per program (Z3), set in the program header: no power change inside a program.
 - That the voxel at `power` is long enough to bridge the gaps is the operator's responsibility; the slicer does not
   check it.
@@ -146,7 +146,8 @@ whole height of the map.
 | Z6 | Top offset | s = `top_offset`, default 0 (no voxel values needed) | decided 2026-12-19 |
 | Z7 | Print order | brought forward (maintainer 2026-12-19): contour-following paths for the tops (Z13, §6.6) before T275; `serpentine` stays for the raster; plane offsets per path and ordering by the full time model stay later (T276) | decided 2026-12-19 |
 | Z13 | Paths of the tops | `path_mode="contour"` (script default): a walk visits every grid point once, along the border of the area still to write (fewer laser switchings, short jumps); `"raster"` (library default) keeps the raster lines | decided 2026-12-19 |
-| Z14 | Line distance of the planes | `bulk_hatch` (default `hatch_size`), with `bulk_power` the lever on the bulk time | decided 2026-12-19 |
+| Z14 | Line distance of the planes | `hatch_size`, as the tops (the `bulk_hatch` of 2026-12-19 is removed, Z15) | decided 2026-12-19, revised 2026-12-20 |
+| Z15 | Bulk power | none: socket, planes and tops are written with the same `power`; `bulk_power` and `bulk_hatch` are removed (maintainer 2026-12-20). The socket keeps its own slice and hatch | decided 2026-12-20 |
 | Z8 | Writing speed | A slower IFOV writing speed for surface layers is allowed as an option (`surface_speed`, default: the objective speed) | decided 2026-12-19 |
 | Z9 | `max_slope` default | `"auto"` = Z speed / writing speed of the layer (63x: 1 / 5 = 0.2; 20x: 0.1), so the commanded Z speed never exceeds `ZF`; `None` = never split; a number = that slope | decided 2026-12-19 |
 | Z10 | Order of work | implement now; the lab checks LZ-1…LZ-3 (§8) follow and set the defaults | decided 2026-12-19 |
@@ -235,10 +236,8 @@ HeightMap_IFOV(...,
                min_top_gap=0.1,              # g, required in this mode (no silent default)
                z_step=0.05,                  # s (Z12); None: exact heights
                path_mode="contour",          # Z13; library default "raster"
-               bulk_hatch=None,              # Z14
                top_offset=0.0,               # s
-               power=0.25,                   # surface layers
-               bulk_power=None,              # socket and bulk layers; None: power
+               power=0.25,                   # socket, planes and tops (Z15)
                surface_speed=None,           # mm/s for surface layers; None: objective speed (Z8)
                z_tolerance=0.005,
                max_slope="auto",             # Z9
@@ -256,7 +255,7 @@ HeightMap_IFOV(...,
 - `statistics()` adds per layer the kind, plane, z range, paths, vertices and the time with the Z limit
   (`time_s`, every move at least |dz| / `ZF`); in total `vertices`, `surface_layers` and `uniform_comparison`
   (uniform slicing at `compare_slice_size`, default 0.1 µm, same socket: layers, length, time, `time_ratio`).
-- Socket and bulk sub-layers are flat `IFOV_Lines` programs (at `bulk_power`, planes at `bulk_hatch`); only
+- Socket and bulk sub-layers are flat `IFOV_Lines` programs (at `power`, planes at `hatch_size`); only
   surface sub-layers are 3D `IFOV_PolyLines` programs (raster or contour paths). Without a socket the bottom plane
   at z = 0 is the bulk sub-layer of layer 0.
 - `height_map.py` imports `slicer.zfollow` only in this mode (the `slicer` package loads trimesh and shapely).
@@ -422,8 +421,8 @@ jumps between paths and without layer overhead**.
 | `band`, contour tops | 8.4 min | 51.5 min |
 
 Tops of the 500 µm DOE: raster 352 k paths, 336 s jumps; contour 101 k paths, 26 s jumps (the written length is the
-same, it is set by the area). The rest is socket and planes: `socket_hatch_size`, `bulk_hatch` and `bulk_power`
-are the levers there. `statistics()` takes 42 s (raster) / 73 s (contour) for 2000 × 2000 px incl. the uniform
+same, it is set by the area). The rest is socket and planes: `socket_hatch_size` is the lever there (planes use
+`hatch_size`, Z15). `statistics()` takes 42 s (raster) / 73 s (contour) for 2000 × 2000 px incl. the uniform
 comparison.
 
 ## 10. Later

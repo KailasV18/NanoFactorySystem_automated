@@ -17,7 +17,7 @@ structures and capture protocols is in `_system/DATENBEDARF_UND_GOLDEN_BASE_2026
 Script: `mains/Experiments/golden_base/gp01.py` (run from `mains/`).
 
 1. Enter the lab values marked `# LAB:` (resin edges, center, substrate label, batch) and the print parameters from
-   the parameter tests LP4 (`POWER_MW`, `HATCH_UM`), then set `PARAMETERS_FROM_LP4 = True`. A lab run refuses to
+   the parameter tests LP4 (`POWER_mW`, `HATCH_UM`), then set `PARAMETERS_FROM_LP4 = True`. A lab run refuses to
    start before that.
 2. Optional S6 (Fresnel lens): enter `FRESNEL_N_STRUCTURE` / `FRESNEL_N_SURROUND` from the material registry.
 3. S3 is the chain DOE until the design of the publication is delivered (data item D1): replace `S3_LEVELS`,

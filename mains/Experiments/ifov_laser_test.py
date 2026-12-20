@@ -79,7 +79,7 @@ SHOW_PLOTS = False                                    # layout plot windows (mus
 # Test parameters
 # ------------------------------------------------------------------------------------------------
 VARIANTS = ["current", "laser_on_off", "config_march", "galvo_only"]   # print order (experiments a-d)
-POWERS_MW = [0.25, 0.7]                              # rows of the grid
+POWERS_mW = [0.25, 0.7]                              # rows of the grid
 LINE_DIRECTIONS = ["x", "y"]                         # columns of the grid: direction of the written lines
 HATCH_UM = 0.2
 SLICE_UM = 0.25
@@ -298,7 +298,7 @@ def structures(variant: str) -> list[StructureSpec]:
     return [StructureSpec(f"{variant}_p{power:.2f}_lines_{direction}",
                           factory=rectangle(variant=variant, power_mw=power, line_direction=direction),
                           power_mw=power, axes=axes, structure_type=structure_type)
-            for power in POWERS_MW for direction in LINE_DIRECTIONS]
+            for power in POWERS_mW for direction in LINE_DIRECTIONS]
 
 
 def experiment_spec(variant: str, center: Optional[Point2D] = None) -> ExperimentSpec:
@@ -330,7 +330,7 @@ def experiment_spec(variant: str, center: Optional[Point2D] = None) -> Experimen
         tags=["T117", "ifov_laser_test", variant],
         objective=OBJECTIVE,
         center=center if center is not None else CENTERS[variant],
-        grid=(len(POWERS_MW), len(LINE_DIRECTIONS)),
+        grid=(len(POWERS_mW), len(LINE_DIRECTIONS)),
         structures=structures(variant),
         program_source=ProgramSource.DRAWING,
         setup="IFOV_on",

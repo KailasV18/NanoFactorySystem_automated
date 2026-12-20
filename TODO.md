@@ -134,6 +134,7 @@ session 2026-11-17/18, master plan v0.4). Still deferred and relevant here:
 | Z1–Z11 (T266) | 2026-12-19 | `Z_FOLLOWING_SLICING.md` §4: `HeightMap_IFOV` first, tpp_slicer and meshes later (F48); two methods, `z_method="band"` (slicing dependence: a layer writes the tops inside its band, Z moves less than Δ) and `"surface"` (surface following: flat planes, then one layer with every top); one power per layer (power inside a layer later, F49); `min_top_gap` g from the script (large enough that the top exposure does not only lengthen the voxel below, small enough that it still connects): a plane closer than g below the top is skipped and the column gets its top exposure instead; plane pitch Δ − g; ramp up to `max_slope` (`"auto"` = Z speed / writing speed), above it split (default) or hold (galvo stays, Z finishes the step); top offset 0; serpentine stays an option, path-optimised hatching after the lab comparison (T276); a slower writing speed for surface layers is allowed as an option; the voxel length is the operator's responsibility; implement now, lab checks afterwards. Still proposed: Z5b. |
 | Z5, Z5a, Z7, Z12–Z14 (T266, correction) | 2026-12-19 | Maintainer correction of the layer model: planes k·Δ (not k·(Δ − g)), a 3.5 µm structure at 0.35 µm has 10 layers; every column is exposed in all planes up to its top and once at its top, rounded to the height step `z_step` (0.05 µm: at most 7 levels per layer, Z moves at most Δ − s inside a layer); g only prevents a double exposure (the one plane less than g below a top is skipped, all planes below stay); contour-following paths for the tops brought forward before T275 (`path_mode="contour"`); `bulk_hatch` for the planes — commits: `755634e`, `26cba09`, `1f903ff`, `3349d09` (T280, T281). |
 | Z5b (T266) | 2026-12-19 | Columns lower than `min_top_gap` are printed once at their height (default `low_columns="print"`; without a socket no flat bottom layer under them); g only prevents a second exposure closer than g, it is no lower limit; `"skip"` stays selectable — commits: `220afbb`, `d5b077c`. |
+| Z15 (T280) | 2026-12-20 | No bulk power and no bulk hatch: socket, flat planes and tops are written with the same power and the planes with the tops' line distance (a differently written bulk would need more layers, bulk and top layer get in each other's way); the socket keeps its own slice and hatch. `bulk_power` / `bulk_hatch` removed from `HeightMap_IFOV`, `BULK_POWER_mW` / `BULK_HATCH_UM` from `main_PNG` (Z14 revised); uppercase power constants spelled `_mW` in all scripts — commits: `5000c50`, `b716814`. |
 
 ## Open
 
@@ -704,7 +705,7 @@ defaults; afterwards path-optimised hatching (T276). The existing modes of `Heig
   - Priority: high
   - Size: S
   - Depends on: T269, T273
-  - Done when: `main_PNG.py` has `SLICING_MODE`, `MIN_TOP_GAP_UM`, `TOP_OFFSET_UM`, `BULK_POWER_MW`,
+  - Done when: `main_PNG.py` has `SLICING_MODE`, `MIN_TOP_GAP_UM`, `TOP_OFFSET_UM`, (`BULK_POWER_MW` dropped by Z15),
     `SURFACE_SPEED_MM_S`, `Z_TOLERANCE_UM`, `MAX_SLOPE`, each explained; the preview prints the z-following
     statistics next to `uniform`; layers, program lines, split parts and estimated time of the real DOE PNG
     (`surface_16bit.png`) are recorded in WORKLOG; `_system/OPERATION_CHANGES(.de).md` has an entry.

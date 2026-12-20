@@ -20,13 +20,13 @@ from typing import Any
 from nanofactorysystem.experiment_spec import SpecSerialisationError
 from nanofactorysystem.voxel.materials import MissingPropertyError
 
-__all__ = ["ParameterTestInputs", "SCHEMA", "DEFAULT_POWERS_MW", "DEFAULT_SUPPORT", "DEFAULT_QUICK", "DEFAULT_FULL",
+__all__ = ["ParameterTestInputs", "SCHEMA", "DEFAULT_POWERS_mW", "DEFAULT_SUPPORT", "DEFAULT_QUICK", "DEFAULT_FULL",
            "DEFAULT_VOXEL", "as_inputs"]
 
 SCHEMA = "nanofactory.parameter_tests/1"
 
 # Power ladder 0.1 … 1.0 mW, linear (decided 2026-11-25); sub-field a = first half, b = second half
-DEFAULT_POWERS_MW = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+DEFAULT_POWERS_mW = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
 # Pedestals, bases, REF pad, gap-test bases: one safe setting (decided)
 DEFAULT_SUPPORT = {"power_mw": 0.5, "hatch_um": 0.2, "slice_um": 0.25}
 
@@ -103,7 +103,7 @@ class ParameterTestInputs:
     """
 
     material: str
-    powers_mw: list = field(default_factory=lambda: list(DEFAULT_POWERS_MW))
+    powers_mw: list = field(default_factory=lambda: list(DEFAULT_POWERS_mW))
     label_power_mw: float = 0.5
     support: dict = field(default_factory=lambda: dict(DEFAULT_SUPPORT))
     anchor_depth_um: float = 1.0

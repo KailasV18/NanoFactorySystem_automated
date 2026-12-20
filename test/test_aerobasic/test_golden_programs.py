@@ -140,19 +140,20 @@ CASES = {
         HeightMap_IFOV(Point3D(0, 0, -1), HEIGHT_MAP_UM, 1.0, 0.5, slice_size=0.25, power=1.0,
                        alternating_hatch=True),
         DropDirection.DOWN),
-    # z-following (planes k·Δ, tops in 0.05 µm steps; re-recorded 2026-12-19 for the corrected layer model):
+    # z-following (planes k·Δ, tops in 0.05 µm steps; re-recorded 2026-12-19 for the corrected layer model and
+    # 2026-12-20 without bulk power / bulk hatch):
     # band with split at steep steps, surface with hold, band with contour-following tops
     "height_map_z_following_band_63x": lambda: render(
         SetupIFOV(objective="Zeiss 63x"),
         HeightMap_IFOV(Point3D(0, 0, -1), Z_FOLLOWING_MAP_UM, 0.5, 0.5, slice_size=0.35, power=1.0,
-                       slicing_mode="z_following", z_method="band", min_top_gap=0.1, z_step=0.05, bulk_power=2.0,
+                       slicing_mode="z_following", z_method="band", min_top_gap=0.1, z_step=0.05,
                        alternating_hatch=True, low_columns="skip"),
         DropDirection.DOWN),
     "height_map_z_following_contour_63x": lambda: render(
         SetupIFOV(objective="Zeiss 63x"),
         HeightMap_IFOV(Point3D(0, 0, -1), Z_FOLLOWING_MAP_UM, 0.5, 0.5, slice_size=0.35, power=1.0,
-                       slicing_mode="z_following", min_top_gap=0.1, z_step=0.05, bulk_power=2.0,
-                       path_mode="contour", bulk_hatch=1.0),
+                       slicing_mode="z_following", min_top_gap=0.1, z_step=0.05,
+                       path_mode="contour"),
         DropDirection.UP),
     "height_map_z_following_surface_63x": lambda: render(
         SetupIFOV(objective="Zeiss 63x"),

@@ -34,7 +34,7 @@ MIN_DISTANCE_UM = (20.0, 20.0)  # minimal (x, y) distance between two lines; a p
                                 # closer than this in x AND in y to an earlier point
 DZ_VALUES_UM = [10.0]           # line lengths, used in turn; 0 exposes a dot (laser pulse of DURATION_S)
 DZ_NOISE_UM = 0.5               # uniform noise +/- on every length, so that no two lines are equal (N020)
-POWER_MW = 0.7                  # as the layer detection (tools/layer.py laserPower)
+POWER_mW = 0.7                  # as the layer detection (tools/layer.py laserPower)
 SPEED_UM_S = 200.0              # writing speed of the line (tools/layer.py stageSpeed)
 DURATION_S = 0.2                # minimal exposure duration (tools/layer.py duration)
 SEED: Optional[int] = None      # random seed of the point positions (None: new positions every run)
@@ -167,14 +167,14 @@ def z_line_matrix(experiment: Experiment, folder: Path, *, seed: Optional[int] =
     result = {
         "experiment_uuid": experiment.qr_text, "objective": experiment.objective, "seed": seed,
         "boundary_um": boundary, "min_distance_um": list(MIN_DISTANCE_UM), "dz_values_um": DZ_VALUES_UM,
-        "dz_noise_um": DZ_NOISE_UM, "power_mw": POWER_MW, "speed_um_s": SPEED_UM_S, "duration_s": DURATION_S,
+        "dz_noise_um": DZ_NOISE_UM, "power_mw": POWER_mW, "speed_um_s": SPEED_UM_S, "duration_s": DURATION_S,
         "z_camera_offset_um": focus["zCameraOffset"], "plane_fit": str(experiment.plane_fit_function),
         "line_position": "centred on the substrate interface z (z - dz/2 to z + dz/2)",
         "points": [],
     }
     for index, ((x, y), dz) in enumerate(zip(points, lengths), start=1):
         z = float(experiment.plane_fit_function(x, y))
-        focus.run(x, y, z, dz, POWER_MW, SPEED_UM_S, DURATION_S)
+        focus.run(x, y, z, dz, POWER_mW, SPEED_UM_S, DURATION_S)
         file = folder / f"point_{index:03d}.zdc"
         focus.container().write(str(file))
         result["points"].append({"index": index, "x_um": x, "y_um": y, "z_um": z, "dz_um": dz, "file": file.name,

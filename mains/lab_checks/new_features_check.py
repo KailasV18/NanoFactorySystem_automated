@@ -43,9 +43,9 @@ RESIN_EDGES = [[5720, 22330], [-3333, 22420], [1660, 17212], [1200, 27190]]
 DRAWING_CENTER = Point2D(1200, 21600)
 SLICER_CENTER = Point2D(1200, 23200)
 
-POWER_MW = 0.7                          # rectangles and plane fit
-LAYER_POWERS_MW = [0.6, 0.7, 0.8, 0.9]  # one value per layer of the "ramp" rectangle (4 layers)
-SLICER_POWER_MW = 0.3
+POWER_mW = 0.7                          # rectangles and plane fit
+LAYER_POWERS_mW = [0.6, 0.7, 0.8, 0.9]  # one value per layer of the "ramp" rectangle (4 layers)
+SLICER_POWER_mW = 0.3
 
 SUBSTRATE = SubstrateSpec(
     user="Hannes",
@@ -102,10 +102,10 @@ def drawing_spec(center: Point2D = DRAWING_CENTER) -> ExperimentSpec:
         camera_capture=True,
         overview_capture=True,
         overview_single_images=True,
-        default_power_mw=POWER_MW,
+        default_power_mw=POWER_mW,
         structures=[
-            StructureSpec("rect", factory=rectangle(), power_mw=POWER_MW, axes="XYZ", repeat=1),
-            StructureSpec("ramp", factory=rectangle(), power_mw=POWER_MW, axes="XYZ", layer_power=LAYER_POWERS_MW),
+            StructureSpec("rect", factory=rectangle(), power_mw=POWER_mW, axes="XYZ", repeat=1),
+            StructureSpec("ramp", factory=rectangle(), power_mw=POWER_mW, axes="XYZ", layer_power=LAYER_POWERS_mW),
             StructureSpec.empty(),
         ],
     )
@@ -124,8 +124,8 @@ def slicer_spec(center: Point2D = SLICER_CENTER) -> ExperimentSpec:
         program_source=ProgramSource.SLICER,
         setup="IFOV_on",
         camera_capture=True,
-        default_power_mw=POWER_MW,
-        structures=[StructureSpec("block", height_data=height_map, power_mw=SLICER_POWER_MW,
+        default_power_mw=POWER_mW,
+        structures=[StructureSpec("block", height_data=height_map, power_mw=SLICER_POWER_mW,
                                   slicer={"velocity": 5, "hatch_size": 0.1, "slice_size": 0.1,
                                           "pixel_size": 1.0, "unit": "um"})],
     )

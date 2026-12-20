@@ -40,7 +40,7 @@ def test_lab_check_dry_run(test_config, dummy_backend, no_sleep, tmp_path, monke
     assert drawing.status == slicer.status == "finished"
     assert [s.name for s in drawing.structures if s.type == "NORMAL"] == ["rect", "ramp"]
     assert drawing.structure("rect_rep1").repeat_of == "rect"
-    assert drawing.structure("ramp").layer_powers_mw == module.LAYER_POWERS_MW
+    assert drawing.structure("ramp").layer_powers_mw == module.LAYER_POWERS_mW
     assert {c.kind for c in drawing.captures} == {"camera"}
     store = ExperimentStore.open(folders[0])
     assert store.read_overview("before") is not None and store.read_overview("after") is not None

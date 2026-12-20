@@ -85,7 +85,7 @@ SHOW_PLOTS = True                                    # layout plot windows (must
 # ------------------------------------------------------------------------------------------------
 # Parameter grid shared by all three experiments
 # ------------------------------------------------------------------------------------------------
-POWERS_MW = [0.25, 0.50, 0.75]                       # rows (y direction of the grid)
+POWERS_mW = [0.25, 0.50, 0.75]                       # rows (y direction of the grid)
 HATCHES_UM = [0.2, 0.4, 0.6]                         # columns (x direction of the grid)
 SLICE_UM = 0.25                                      # slice distance of every structure
 SUBSTRATE_OVERLAP_UM = 1.0                           # depth written into the substrate (start z = -1 µm)
@@ -315,7 +315,7 @@ def parameter_grid() -> list[tuple[float, float]]:
     list of (float, float)
     """
 
-    return [(power, hatch) for power in POWERS_MW for hatch in HATCHES_UM]
+    return [(power, hatch) for power in POWERS_mW for hatch in HATCHES_UM]
 
 
 def structures(kind: str) -> list[StructureSpec]:
@@ -391,7 +391,7 @@ def experiment_spec(kind: str, center: Optional[Point2D] = None, objective: str 
         tags=["chain_rectangle_doe_lens", kind, "power_hatch_grid", "IFOV"],
         objective=objective,
         center=center if center is not None else CENTERS[kind],
-        grid=(len(POWERS_MW), len(HATCHES_UM)),         # rows = powers (y), columns = hatches (x)
+        grid=(len(POWERS_mW), len(HATCHES_UM)),         # rows = powers (y), columns = hatches (x)
         structure_size_um=None,                         # grid cell = FOV of the objective (150 µm)
         fov_um=None,
         margin_um=None,

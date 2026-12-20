@@ -48,7 +48,7 @@ from nanofactorysystem.resin_drop import ellipse_through  # noqa: E402
 # =================================================================================================
 MODEL_PATH = Path(r"C:\Users\Nanofactory\Desktop\Hannes\mdl_lens.stl")  # LAB: STL, OBJ, GLB, ...
 MODEL_UNIT = "um"              # unit of the coordinates in the model file: "nm", "um", "mm", "cm", "m"
-POWER_MW = 0.5                 # laser power of the structure
+POWER_mW = 0.5                 # laser power of the structure
 SLICER = {
     "velocity": 10_000,                # µm/s; IFOV writes with the fixed IFOV speed, kept for the time estimate
     "unit": MODEL_UNIT,
@@ -135,12 +135,12 @@ def experiment_spec() -> ExperimentSpec:
         plane_fit_mode=PlaneFitMode.CORNERS,
         dhm_usage=False,
         camera_capture=CAMERA_CAPTURE,
-        default_power_mw=POWER_MW,
+        default_power_mw=POWER_mW,
         materials={"resin": "SZ2080"},
         description=f"3D model {MODEL_PATH.name}: {width:.1f} x {length:.1f} x {height:.2f} µm, hatch "
                     f"{SLICER['hatch_size']} µm, slice {SLICER['slice_size']} µm, {SLICER['hatch_strategy']}",
         tags=["model3d", "slicer", "ifov"],
-        structures=[StructureSpec(MODEL_PATH.stem, height_data=MODEL_PATH, power_mw=POWER_MW, slicer=slicer)],
+        structures=[StructureSpec(MODEL_PATH.stem, height_data=MODEL_PATH, power_mw=POWER_mW, slicer=slicer)],
     )
 
 

@@ -38,14 +38,14 @@ Layers (z relative to ``center.Z``)::
                 z_k = socket_height + k·Δ; every column is exposed in all planes up to its top and once at
                 its top t = h − top_offset (rounded to z_step), which lies 0 … Δ − z_step above the plane of
                 its layer. A top less than min_top_gap above that plane replaces it (no double exposure).
-                Each layer is a flat "bulk" sub-layer (bulk_power) followed by a "surface" sub-layer that
-                writes the tops with Z per vertex (IFOV_PolyLines; power, surface_speed); "band" writes each
+                Each layer is a flat "bulk" sub-layer (the plane) followed by a "surface" sub-layer that
+                writes the tops with Z per vertex (IFOV_PolyLines; surface_speed); all at the same power and
+                hatch_size; "band" writes each
                 top in its own layer, "surface" writes all tops after the last plane. Layer 0 is the socket
                 top (its plane is the socket's) or, without a socket, the bottom plane.
 
                 path_mode="contour" writes the tops of a sub-layer by a contour-following walk that visits
-                every grid point once (slicer/contour_paths.py) instead of raster lines; bulk_hatch sets the
-                line distance of the flat planes (with bulk_power: coarse, stronger bulk).
+                every grid point once (slicer/contour_paths.py) instead of raster lines.
 
 Empty layers are skipped.
 """
@@ -211,15 +211,8 @@ class HeightMap_IFOV(DrawableObject):
         every grid point once, hugging the border of the area still to write
         (contour-parallel, laser on along long paths, short jumps; steps
         steeper than ``max_slope`` end a path).
-    bulk_hatch : float, optional
-        z-following: line distance in µm of the flat bulk planes; default
-        ``hatch_size``. A larger value with a higher ``bulk_power`` shortens
-        the bulk writing.
     top_offset : float
         z-following: the top exposure lies this far (µm) below the design height.
-    bulk_power : float, optional
-        Laser power in mW of the socket layers and of the z-following bulk
-        layers (planes only); default ``power``.
     surface_speed : float, optional
         z-following: writing speed in mm/s of the surface layers; default the
         IFOV speed of the objective.
@@ -289,9 +282,7 @@ class HeightMap_IFOV(DrawableObject):
             min_top_gap: Optional[float] = None,
             z_step: Optional[float] = None,
             path_mode: str = "raster",
-            bulk_hatch: Optional[float] = None,
             top_offset: float = 0.0,
-            bulk_power: Optional[float] = None,
             surface_speed: Optional[float] = None,
             z_tolerance: float = 0.005,
             max_slope: float | str | None = "auto",
@@ -345,8 +336,6 @@ class HeightMap_IFOV(DrawableObject):
                 raise ValueError("z_levels cannot be combined with slicing_mode='z_following'")
         if path_mode not in PATH_MODES:
             raise ValueError(f"path_mode must be one of {PATH_MODES}, got {path_mode!r}")
-        if bulk_hatch is not None and not bulk_hatch > 0:
-            raise ValueError("bulk_hatch must be positive")
         if isinstance(max_slope, str) and max_slope != "auto":
             raise ValueError(f"max_slope must be 'auto', a number > 0 or None, got {max_slope!r}")
         if surface_speed is not None and not surface_speed > 0:
@@ -371,9 +360,7 @@ class HeightMap_IFOV(DrawableObject):
         self.min_top_gap = None if min_top_gap is None else float(min_top_gap)
         self.z_step = None if z_step is None else float(z_step)
         self.path_mode = path_mode
-        self.bulk_hatch = None if bulk_hatch is None else float(bulk_hatch)
         self.top_offset = float(top_offset)
-        self.bulk_power = bulk_power
         self.surface_speed = surface_speed
         self.z_tolerance = float(z_tolerance)
         self.max_slope = max_slope
@@ -749,8 +736,6 @@ class HeightMap_IFOV(DrawableObject):
     def _layer_hatch(self, kind: str) -> Optional[float]:
         if kind == "socket" and self.socket_hatch_size is not None:
             return self.socket_hatch_size
-        if kind == "bulk" and self.bulk_hatch is not None:
-            return self.bulk_hatch
         return None
 
     def contour_layer_vertices(self, z_um: np.ndarray, params, hatch_size: Optional[float] = None,
@@ -787,10 +772,8 @@ class HeightMap_IFOV(DrawableObject):
         return vertices, result.offsets
 
     def layer_power(self, kind: str) -> Optional[float]:
-        """ Laser power in mW of a layer kind: ``bulk_power`` for socket and bulk layers (if set), else ``power``. """
+        """ Laser power in mW of a layer kind: ``power`` for all kinds (socket, bulk, surface and the uniform layers). """
 
-        if kind in ("socket", "bulk") and self.bulk_power is not None:
-            return self.bulk_power
         return self.power
 
     def layer_speed(self, kind: str) -> Optional[float]:
@@ -980,9 +963,7 @@ class HeightMap_IFOV(DrawableObject):
             "min_top_gap": self.min_top_gap,
             "z_step": self.z_step,
             "path_mode": self.path_mode,
-            "bulk_hatch": self.bulk_hatch,
             "top_offset": self.top_offset,
-            "bulk_power": self.bulk_power,
             "surface_speed": self.surface_speed,
             "z_tolerance": self.z_tolerance,
             "max_slope": self.max_slope,
