@@ -22,9 +22,8 @@ OLD_JSON_KEYS = [
     "height_map", "height_per_gray_value", "max_levels", "min_segment_length", "objective", "origin",
     "pixel_pitch", "png_sha256", "power", "serpentine", "slice_size", "socket_hatch_size", "socket_height",
     "socket_slice_size", "velocity", "z_levels"]
-Z_FOLLOWING_JSON_KEYS = ["slicing_mode", "z_method", "min_top_gap", "z_step", "top_offset", "bulk_power",
-                         "surface_speed", "z_tolerance", "max_slope", "steep_mode", "low_columns", "path_mode",
-                         "bulk_hatch"]
+Z_FOLLOWING_JSON_KEYS = ["slicing_mode", "z_method", "min_top_gap", "z_step", "top_offset", "surface_speed",
+                         "z_tolerance", "max_slope", "steep_mode", "low_columns", "path_mode"]
 
 
 def structure(**kw):
@@ -249,20 +248,13 @@ def test_low_columns_default_is_print():
     assert skip.layers()[2][2][0].astype(int).tolist() == [0, 1, 0, 0, 0, 0]
 
 
-def test_powers_and_speeds_per_kind():
-    s = zf_structure(z_method="surface", bulk_power=2.0, surface_speed=2.5)
-    assert [s.layer_power(kind) for kind in ("socket", "bulk", "surface")] == [2.0, 2.0, 1.0]
+def test_one_power_for_all_kinds_and_speeds_per_kind():
+    # no separate bulk power (maintainer decision 2026-12-20): socket, planes and tops share ``power``
+    s = zf_structure(z_method="surface", surface_speed=2.5)
+    assert [s.layer_power(kind) for kind in ("socket", "bulk", "surface")] == [1.0, 1.0, 1.0]
     assert [s.layer_speed(kind) for kind in ("socket", "bulk", "surface")] == [None, None, 2.5]
-    assert structure(bulk_power=None).layer_power("socket") == 1.0
-
-
-def test_bulk_hatch_applies_to_the_flat_planes_only():
-    s = zf_structure(bulk_hatch=2.0)
-    lines = {(layer["kind"], round(layer["z_um"], 9)): layer["lines"]
-             for layer in s.statistics(compare_slice_size=None)["per_layer"]}
-    assert lines[("bulk", 0.85)] == 1 and lines[("socket", 0.0)] == 2  # 2 rows: one line at 2 µm
-    with pytest.raises(ValueError, match="bulk_hatch"):
-        zf_structure(bulk_hatch=0)
+    with pytest.raises(TypeError):
+        zf_structure(bulk_power=2.0)
 
 
 def test_max_slope_auto_follows_the_writing_speed():
@@ -342,11 +334,11 @@ def layer_texts(s):
 
 @pytest.mark.parametrize("path_mode", ["raster", "contour"])
 def test_programs_write_the_exposure_heights(ifov_calibration, path_mode):
-    s = zf_structure(z_method="band", bulk_power=2.0, surface_speed=2.5, path_mode=path_mode)
+    s = zf_structure(z_method="band", surface_speed=2.5, path_mode=path_mode)
     texts = layer_texts(s)
     assert len(texts) == 7
-    assert "' Power set to 2.0 mW" in texts[0] and "F5\n" in texts[0]
-    assert "' Power set to 2.0 mW" in texts[3] and "(bulk), z = 0.8500 um" in texts[3]
+    assert "' Power set to 1.0 mW" in texts[0] and "F5\n" in texts[0]
+    assert "' Power set to 1.0 mW" in texts[3] and "(bulk), z = 0.8500 um" in texts[3]
     assert "' Power set to 1.0 mW" in texts[4] and "F2.5\n" in texts[4] and "AF2.5\n" in texts[4]
     assert "(surface), z = 0.8500 um" in texts[4]
     socket_top_mm = (20000.0 - 1.0 + 0.5) / 1000
@@ -362,7 +354,7 @@ def test_programs_write_the_exposure_heights(ifov_calibration, path_mode):
 
 def test_programs_of_the_existing_modes_are_unchanged_by_the_new_fields(ifov_calibration):
     assert layer_texts(structure()) == layer_texts(structure(z_method="surface", steep_mode="hold",
-                                                             path_mode="contour", bulk_hatch=2.0, z_step=0.05))
+                                                             path_mode="contour", z_step=0.05))
 
 
 def test_dry_run_on_the_dummy_controller(ifov_calibration):
@@ -404,8 +396,8 @@ def test_statistics_compare_with_uniform_slicing():
 
 @pytest.mark.parametrize("method", ["band", "surface"])
 def test_z_following_json_round_trip(method):
-    s = zf_structure(z_method=method, bulk_power=2.0, surface_speed=2.5, top_offset=0.02, max_slope="auto",
-                     steep_mode="hold", low_columns="skip", z_tolerance=0.01, path_mode="contour", bulk_hatch=0.5)
+    s = zf_structure(z_method=method, surface_speed=2.5, top_offset=0.02, max_slope="auto",
+                     steep_mode="hold", low_columns="skip", z_tolerance=0.01, path_mode="contour")
     data = json.loads(json.dumps(s.to_json()))
     rebuilt = structure_from_json(data)
     for name in Z_FOLLOWING_JSON_KEYS:
@@ -439,7 +431,7 @@ def test_blocks_of_raster_lines_do_not_change_the_paths(monkeypatch):
     {"slicing_mode": "z_following", "min_top_gap": 0.1, "slice_size": 0.35, "z_method": "surface",
      "steep_mode": "hold", "surface_speed": 2.5, "alternating_hatch": True},
     {"slicing_mode": "z_following", "min_top_gap": 0.1, "slice_size": 0.35, "z_step": 0.05, "max_slope": "auto",
-     "path_mode": "contour", "bulk_hatch": 1.0},
+     "path_mode": "contour"},
 ])
 def test_statistics_time_equals_the_program_estimate(ifov_calibration, kw):
     # T279: writing + jumps of every layer = estimate_program_s of its program (same move model), within 1e-9 s

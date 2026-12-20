@@ -69,7 +69,7 @@ GRAY_OFFSET = 0  # gray value of height 0 (top of the socket); darker pixels cou
 # =================================================================================================
 # Printing: defaults that usually stay as they are
 # =================================================================================================
-POWER_mW = 0.25  # laser power in mW (z-following: the tops)
+POWER_mW = 0.25  # laser power in mW (socket and structure; z-following: planes and tops alike)
 SLICE_UM = 0.1  # layer height of the structure; with z-following the uniform reference of the preview
 HATCH_UM: Optional[float] = None  # line distance; None: the pixel size
 SOCKET_HEIGHT_UM = (
@@ -94,9 +94,6 @@ MIN_TOP_GAP_UM = 0.1
 # Only against double exposure: a top less than this above the plane of its layer replaces that one plane
 # (e.g. top 0.40 µm: the plane 0.35 is skipped for this pixel, 0 and the planes below stay).
 TOP_OFFSET_UM = 0.0  # the top exposure lies this far below the design height
-BULK_POWER_mW: Optional[float] = 0.35
-# Absolute laser power in mW of the socket and the flat planes (z-following only); None: POWER_mW.
-# Higher than POWER_mW because the planes use the wider BULK_HATCH_UM (start value, check in the lab).
 SURFACE_SPEED_MM_S: Optional[float] = None  # writing speed of the surface layers; None: the objective speed
 Z_TOLERANCE_UM = 0.005  # largest height error of a simplified path (fewer program lines)
 MAX_SLOPE = "auto"  # dz/ds above which STEEP_MODE applies; "auto": Z speed / writing speed; None: always ramp
@@ -104,7 +101,6 @@ STEEP_MODE = "split"  # above MAX_SLOPE: "split" (Z moves with the laser off) or
 PATH_MODE = "contour"
 # Paths of the tops: "contour" = a walk that writes every pixel once along the contours (laser on for long paths,
 # short jumps); "raster" = raster lines that follow the tops in Z
-BULK_HATCH_UM: Optional[float] = 0.5  # line distance of the flat planes (not the socket); None: HATCH_UM
 LOW_COLUMNS = "print"  # pixels lower than MIN_TOP_GAP_UM: "print" (one exposure at their height) or "skip"
 HATCHING_DIRECTION = HatchingDirection.X
 # Step direction of the raster lines (socket and structure): X = lines along y, stepped along x
@@ -182,9 +178,7 @@ def z_following_arguments() -> dict:
         min_top_gap=MIN_TOP_GAP_UM,
         z_step=Z_STEP_UM,
         path_mode=PATH_MODE,
-        bulk_hatch=BULK_HATCH_UM,
         top_offset=TOP_OFFSET_UM,
-        bulk_power=BULK_POWER_mW,
         surface_speed=SURFACE_SPEED_MM_S,
         z_tolerance=Z_TOLERANCE_UM,
         max_slope=MAX_SLOPE,
