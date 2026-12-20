@@ -70,8 +70,8 @@ SHOW_PLOTS = True              # True: open the layout plots (a window must be c
 # about 2 min 15 s) and lower Z again. Against the oil barrier behind xOverCurrent. Applies to the tasks
 # "experiment", "slicer" and "substrate"; "spec_file" repeats the setting stored in the file.
 # Not allowed on a dip-in substrate.
-AXIS_EXERCISE = False
-AXIS_EXERCISE_VARIANT = "arc"  # "arc": CW/CCW circle commands; "rapid": 72-chord polygon of RAPID moves
+AXIS_EXERCISE = True
+AXIS_EXERCISE_VARIANT = "rapid"  # "arc": CW/CCW circle commands; "rapid": 72-chord polygon of RAPID moves
 
 USER = "Hannes"                # user key "user:<name>" in ~/nanofactory.json
 OBJECTIVE = "Zeiss 63x"        # "Zeiss 20x" or "Zeiss 63x"
@@ -79,7 +79,12 @@ OBJECTIVE = "Zeiss 63x"        # "Zeiss 20x" or "Zeiss 63x"
 # Edges of the resin drop in absolute stage coordinates (µm): right, left, near, far.
 # Measure them with the camera; four points define the ellipse of the printable area.
 # RESIN_EDGES = [[5720, 22330], [-3333, 22420], [1660, 17212], [1200, 27190]]
-RESIN_EDGES = [[-4900, 26000], [6900, 24500], [0, 19500], [400, 31050]]
+RESIN_EDGES = [[4400, 21300],
+               [-5750, 22500],
+               [-250, 17000],
+               [-1250, 27400]]
+
+
 
 # Root folder for single experiments (task "experiment"/"slicer"/"spec_file"):
 # the experiment is written to <OUTPUT_ROOT>/<spec.name>. None: the substrate folder below the
@@ -88,11 +93,11 @@ RESIN_EDGES = [[-4900, 26000], [6900, 24500], [0, 19500], [400, 31050]]
 OUTPUT_ROOT: Optional[Path] = None
 
 # Substrate label, e.g. "HR-26-001". None: a new substrate with the next free label of the user.
-SUBSTRATE_LABEL: Optional[str] = None
+SUBSTRATE_LABEL: Optional[str] = "DOE_v5"
 
 # Task "spec_file": the project file of an earlier experiment and the name of the new run.
 SPEC_FILE: Optional[Path] = None          # e.g. Path(r"...\HR-26-001-A_20261119-1015\experiment_spec.json")
-SPEC_RUN_NAME = "repeat_run"
+SPEC_RUN_NAME = "DOE_v5_repeat"
 
 # Task "restart": folder of the aborted experiment (the one containing experiment.h5).
 RESTART_FOLDER: Optional[Path] = None

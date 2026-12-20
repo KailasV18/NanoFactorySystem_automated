@@ -72,15 +72,20 @@ USER = "Hannes"                                      # user key "user:<name>" of
 OBJECTIVE = "Zeiss 63x"
 # LAB: edges of the resin drop measured with the camera: right, left, near, far
 # RESIN_EDGES = [[-4900, -2300], [4300, -700], [-800, -5900], [-200, 3600]]
-RESIN_EDGES = [[-4700, 21400], [3400, 22700], [-1000, 18100], [300, 27300]]
+RESIN_EDGES = [[3200,	20500],
+[-4700,	20100],
+[-700,	24300],
+[-1100,	16300]
+]
+
 
 # LAB: centers of the three experiment grids (875 µm wide each), side by side along x, 250 µm apart
 CENTERS = {
     "reference": Point2D(-1000, 21000),
     "gap": Point2D(00, 23000),
-    "defect": Point2D(-1000, 25000),
+    "defect": Point2D(-1000, 18000),
 }
-SUBSTRATE_LABEL: Optional[str] = "Hollow_Rect_new_try"                # LAB: e.g. "HR-26-020"; None = next free label
+SUBSTRATE_LABEL: Optional[str] = "Hollow_Rect_new_try_defectonly"                # LAB: e.g. "HR-26-020"; None = next free label
 POSITIONS_CONFIRMED = True                          # LAB: True after RESIN_EDGES and CENTERS are entered
 ASK_EACH_STEP = False                                 # confirm plane fit and printing inside every experiment
 ASK_BETWEEN = False                                   # confirm before starting the next experiment

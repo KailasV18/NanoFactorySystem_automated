@@ -1,0 +1,62 @@
+14:12:57  === step states --axes-safe
+14:12:57  Task 1 is program_ready, not idle (tasks 1 and 2 are usable, 3 is inactive). Stopped.
+14:41:21  === step states --axes-safe
+14:41:23  before                 task1 mode {'secondary_units': False, 'absolute': False, 'accel_type_linear': False, 'ramp_mode_rate': True, 'velocity_on': False, 'accel_type_scurve': False, 'minutes': False, 'wait_auto': True} | task2 mode {'secondary_units': False, 'absolute': False, 'accel_type_linear': False, 'ramp_mode_rate': True, 'velocity_on': False, 'accel_type_scurve': False, 'minutes': False, 'wait_auto': True}
+14:41:23                         A ramp rate 12946.2714754155, X ramp rate 2000.0, task1 coord. ramp 2000.0, rotation probe 0.0 deg (dB 0.0 mm)
+14:41:23    load states_setter.pgm on task 1: ok=True 0.1 s, peak 0.035 GB, 768.96 kB/line, added 2 -> 3 
+14:41:24    removed states_setter.pgm: as 'states_setter.pgm' (attempts ['states_setter.pgm']), added programs now 2
+14:41:25  after_setter           task1 mode {'secondary_units': False, 'absolute': True, 'accel_type_linear': False, 'ramp_mode_rate': True, 'velocity_on': True, 'accel_type_scurve': False, 'minutes': False, 'wait_auto': True} | task2 mode {'secondary_units': False, 'absolute': False, 'accel_type_linear': False, 'ramp_mode_rate': True, 'velocity_on': False, 'accel_type_scurve': False, 'minutes': False, 'wait_auto': True}
+14:41:25                         A ramp rate 0.0, X ramp rate 2000.0, task1 coord. ramp 0.0, rotation probe 0.0 deg (dB 0.0 mm)
+14:41:26    load states_neutral.pgm on task 1: ok=True 0.1 s, peak 0.034 GB, 3495.25 kB/line, added 2 -> 3 
+14:41:27    removed states_neutral.pgm: as 'states_neutral.pgm' (attempts ['states_neutral.pgm']), added programs now 2
+14:41:28  after_neutral_task1    task1 mode {'secondary_units': False, 'absolute': True, 'accel_type_linear': False, 'ramp_mode_rate': True, 'velocity_on': True, 'accel_type_scurve': False, 'minutes': False, 'wait_auto': True} | task2 mode {'secondary_units': False, 'absolute': False, 'accel_type_linear': False, 'ramp_mode_rate': True, 'velocity_on': False, 'accel_type_scurve': False, 'minutes': False, 'wait_auto': True}
+14:41:28                         A ramp rate 0.0, X ramp rate 2000.0, task1 coord. ramp 0.0, rotation probe 0.0 deg (dB 0.0 mm)
+14:41:28    load states_neutral.pgm on task 2: ok=True 0.1 s, peak 0.035 GB, 3844.78 kB/line, added 2 -> 3 
+14:41:29    removed states_neutral.pgm: as 'states_neutral.pgm' (attempts ['states_neutral.pgm']), added programs now 2
+14:41:30  after_neutral_task2    task1 mode {'secondary_units': False, 'absolute': True, 'accel_type_linear': False, 'ramp_mode_rate': True, 'velocity_on': True, 'accel_type_scurve': False, 'minutes': False, 'wait_auto': True} | task2 mode {'secondary_units': False, 'absolute': False, 'accel_type_linear': False, 'ramp_mode_rate': True, 'velocity_on': False, 'accel_type_scurve': False, 'minutes': False, 'wait_auto': True}
+14:41:30                         A ramp rate 0.0, X ramp rate 2000.0, task1 coord. ramp 0.0, rotation probe 0.0 deg (dB 0.0 mm)
+14:41:31    load states_default_setup.pgm on task 1: ok=True 0.1 s, peak 0.035 GB, 1647.76 kB/line, added 2 -> 3 
+14:41:31    removed states_default_setup.pgm: as 'states_default_setup.pgm' (attempts ['states_default_setup.pgm']), added programs now 2
+14:41:32  after_default_setup    task1 mode {'secondary_units': False, 'absolute': True, 'accel_type_linear': False, 'ramp_mode_rate': True, 'velocity_on': True, 'accel_type_scurve': False, 'minutes': False, 'wait_auto': True} | task2 mode {'secondary_units': False, 'absolute': False, 'accel_type_linear': False, 'ramp_mode_rate': True, 'velocity_on': False, 'accel_type_scurve': False, 'minutes': False, 'wait_auto': True}
+14:41:32                         A ramp rate 0.0, X ramp rate 2000.0, task1 coord. ramp 0.0, rotation probe 0.0 deg (dB 0.0 mm)
+14:41:32  Compare the phases: a value set by the setter that is still there after 'after_neutral_task1' persists into the next program; one that also shows on task 2 is not task-local; 'after_default_setup' shows what DefaultSetup resets. Restart the A3200 software after the session.
+14:44:10  === step taskspeed --axes-safe
+14:44:21    load taskspeed_bare.pgm on task 1: ok=True 9.4 s, peak 1.868 GB, 19.34 kB/line, added 2 -> 3 
+14:44:44    removed taskspeed_bare.pgm: as 'taskspeed_bare.pgm' (attempts ['taskspeed_bare.pgm']), added programs now 2
+14:44:44  bare  header, task 1: program_complete, line 100000 of 100000, 23.1 s (0.231 ms per line)
+14:44:54    load taskspeed_bare.pgm on task 2: ok=True 9.7 s, peak 1.867 GB, 19.33 kB/line, added 2 -> 3 
+14:49:05    removed taskspeed_bare.pgm: as 'taskspeed_bare.pgm' (attempts ['taskspeed_bare.pgm']), added programs now 2
+14:49:05  bare  header, task 2: program_complete, line 100000 of 100000, 250.3 s (2.503 ms per line)
+14:49:16    load taskspeed_real.pgm on task 1: ok=True 9.9 s, peak 1.867 GB, 19.33 kB/line, added 2 -> 3 
+14:49:39    removed taskspeed_real.pgm: as 'taskspeed_real.pgm' (attempts ['taskspeed_real.pgm']), added programs now 2
+14:49:39  real  header, task 1: program_complete, line 100000 of 100000, 23.1 s (0.231 ms per line)
+14:49:50    load taskspeed_real.pgm on task 2: ok=True 9.8 s, peak 1.868 GB, 19.34 kB/line, added 2 -> 3 
+14:54:00    removed taskspeed_real.pgm: as 'taskspeed_real.pgm' (attempts ['taskspeed_real.pgm']), added programs now 2
+14:54:00  real  header, task 2: program_complete, line 100000 of 100000, 250.3 s (2.503 ms per line)
+14:54:00  bare header: task 2 / task 1 = 10.84
+14:54:00  real header: task 2 / task 1 = 10.84
+15:03:43  === step task2-loaded --axes-safe
+15:03:43  task2-loaded needs --file: the layer program (or .ogm) that stays loaded on task 1.
+15:06:27  === step task2-loaded --axes-safe --file rC:\Users\Nanofactory\NFS_47380F_0015_AXIS_EXERCISE_RAPID.OGM
+15:07:21    load NFS_47380F_0015_AXIS_EXERCISE_RAPID.OGM on task 1: ok=False None s, peak None GB, None kB/line, added None -> None worker gave no result (exit 1): , in worker
+    "mb": round(path.stat().st_size / 1e6, 1), "state_before": lib.state(task_id),
+                ^^^^^^^^^^^
+  File "C:\Users\Nanofactory\AppData\Local\Programs\Python\Python312\Lib\pathlib.py", line 840, in stat
+    return os.stat(self, follow_symlinks=follow_symlinks)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+OSError: [WinError 123] The filename, directory name, or volume label syntax is incorrect: 'rC:\\Users\\Nanofactory\\NFS_47380F_0015_AXIS_EXERCISE_RAPID.OGM'
+15:07:35  === step taskspeed --axes-safe
+15:07:46    load taskspeed_bare.pgm on task 1: ok=True 9.9 s, peak 1.868 GB, 19.34 kB/line, added 2 -> 3 
+15:08:09    removed taskspeed_bare.pgm: as 'taskspeed_bare.pgm' (attempts ['taskspeed_bare.pgm']), added programs now 2
+15:08:09  bare  header, task 1: program_complete, line 100000 of 100000, 23.1 s (0.231 ms per line)
+15:08:20    load taskspeed_bare.pgm on task 2: ok=True 9.8 s, peak 1.868 GB, 19.34 kB/line, added 2 -> 3 
+15:12:31    removed taskspeed_bare.pgm: as 'taskspeed_bare.pgm' (attempts ['taskspeed_bare.pgm']), added programs now 2
+15:12:31  bare  header, task 2: program_complete, line 100000 of 100000, 250.3 s (2.503 ms per line)
+15:12:41    load taskspeed_real.pgm on task 1: ok=True 9.7 s, peak 1.868 GB, 19.34 kB/line, added 2 -> 3 
+15:13:05    removed taskspeed_real.pgm: as 'taskspeed_real.pgm' (attempts ['taskspeed_real.pgm']), added programs now 2
+15:13:05  real  header, task 1: program_complete, line 100000 of 100000, 23.1 s (0.231 ms per line)
+15:13:15    load taskspeed_real.pgm on task 2: ok=True 10.0 s, peak 1.867 GB, 19.33 kB/line, added 2 -> 3 
+15:17:26    removed taskspeed_real.pgm: as 'taskspeed_real.pgm' (attempts ['taskspeed_real.pgm']), added programs now 2
+15:17:26  real  header, task 2: program_complete, line 100000 of 100000, 250.3 s (2.503 ms per line)
+15:17:26  bare header: task 2 / task 1 = 10.84
+15:17:26  real header: task 2 / task 1 = 10.84
