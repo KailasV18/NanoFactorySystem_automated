@@ -93,7 +93,17 @@ def test_hollow_rect_chain_switch(monkeypatch, on):
             AxisExerciseSpec(variant=chain.AXIS_EXERCISE_VARIANT) if on else None)
 
 
-@pytest.mark.parametrize("relative", ["main.py", "main_PNG.py", "Experiments/hollow_rect/chain_hollow_rect.py"])
-def test_scripts_ship_with_the_switch_off(relative):
+# Values the scripts ship with. main.py keeps the exercise on (maintainer 2026-12-20: needed for large DOEs, T284);
+# the others ship with it off.
+SHIPPED = {
+    "main.py": ("True", "rapid"),
+    "main_PNG.py": ("False", "arc"),
+    "Experiments/hollow_rect/chain_hollow_rect.py": ("False", "arc"),
+}
+
+
+@pytest.mark.parametrize("relative", sorted(SHIPPED))
+def test_scripts_ship_with_the_agreed_switch(relative):
     text = (MAINS / relative).read_text(encoding="utf-8")
-    assert "\nAXIS_EXERCISE = False" in text and '\nAXIS_EXERCISE_VARIANT = "arc"' in text
+    enabled, variant = SHIPPED[relative]
+    assert f"\nAXIS_EXERCISE = {enabled}" in text and f'\nAXIS_EXERCISE_VARIANT = "{variant}"' in text

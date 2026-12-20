@@ -31,6 +31,9 @@ AXIS_EXERCISE = True
 AXIS_EXERCISE_VARIANT = "arc"     # "arc": CW / CCW half circles; "rapid": 72-chord polygon of RAPID moves
 ```
 
+`main.py` ships with the exercise **on** (`AXIS_EXERCISE = True`, variant `"rapid"`; maintainer 2026-12-20: needed
+for large DOEs); `main_PNG.py` and `chain_hollow_rect.py` ship with it off.
+
 In `main.py` the switch applies to the tasks `experiment`, `slicer` and `substrate`. The task `spec_file` repeats
 the setting stored in the project file (group `maintenance` in `experiment_spec.json`). The experiment folder gets
 `axis_exercise.json` and `programs/axis_exercise_<variant>.pgm`, and a restart uses the same settings.
