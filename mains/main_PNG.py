@@ -123,7 +123,7 @@ Z_MAX_UM: Optional[float] = 25800
 CAMERA_CAPTURE = False  # camera image after every layer
 # Axis exercise after every program part on the controller (T231, docs/guides/AXIS_EXERCISE.md):
 # Z up 10 mm, XY circles r 5 mm CW and r 10 mm CCW at 1 mm/s with the laser off, Z down again.
-AXIS_EXERCISE = False
+AXIS_EXERCISE = True
 AXIS_EXERCISE_VARIANT = "arc"  # "arc": CW/CCW circle commands; "rapid": 72-chord polygon of RAPID moves
 OVERVIEW_CAPTURE = True  # stitched camera mosaic of the area before and after printing
 MARGIN_AROUND_UM = 1000.0  # free space around the image inside the experiment area

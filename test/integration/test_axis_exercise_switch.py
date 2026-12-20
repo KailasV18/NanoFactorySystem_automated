@@ -93,11 +93,11 @@ def test_hollow_rect_chain_switch(monkeypatch, on):
             AxisExerciseSpec(variant=chain.AXIS_EXERCISE_VARIANT) if on else None)
 
 
-# Values the scripts ship with. main.py keeps the exercise on (maintainer 2026-12-20: needed for large DOEs, T284);
-# the others ship with it off.
+# Values the scripts ship with. main.py and main_PNG.py keep the exercise on (maintainer 2026-12-20: needed for
+# large DOEs, T284); the hollow-rectangle chain ships with it off.
 SHIPPED = {
     "main.py": ("True", "rapid"),
-    "main_PNG.py": ("False", "arc"),
+    "main_PNG.py": ("True", "arc"),
     "Experiments/hollow_rect/chain_hollow_rect.py": ("False", "arc"),
 }
 
