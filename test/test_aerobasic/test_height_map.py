@@ -23,7 +23,8 @@ OLD_JSON_KEYS = [
     "pixel_pitch", "png_sha256", "power", "serpentine", "slice_size", "socket_hatch_size", "socket_height",
     "socket_slice_size", "velocity", "z_levels"]
 Z_FOLLOWING_JSON_KEYS = ["slicing_mode", "z_method", "min_top_gap", "z_step", "top_offset", "surface_speed",
-                         "z_tolerance", "max_slope", "steep_mode", "low_columns", "path_mode"]
+                         "z_tolerance", "max_slope", "steep_mode", "low_columns", "path_mode",
+                         "plane_path_mode"]
 
 
 def structure(**kw):
@@ -294,6 +295,55 @@ def test_one_power_for_all_kinds_and_speeds_per_kind():
     assert [s.layer_speed(kind) for kind in ("socket", "bulk", "surface")] == [None, None, 2.5]
     with pytest.raises(TypeError):
         zf_structure(bulk_power=2.0)
+
+
+def _undirected(segments):
+    return sorted(tuple(sorted([(round(a, 9), round(b, 9)), (round(c, 9), round(d, 9))])) for a, b, c, d in segments)
+
+
+def zoned_plane_structure(**kw):
+    # two separate zones per raster line, so cells and raster differ
+    heights = np.zeros((12, 16))
+    heights[:, :4] = 1.0
+    heights[:, 10:14] = 1.0
+    return zf_structure(height_map=heights, hatching_direction=HatchingDirection.Y, **kw)
+
+
+@pytest.mark.parametrize("mode", ["raster", "cells", "auto"])
+def test_plane_paths_write_the_same_raster_lines(mode):
+    # decision P1 (T276): cells only reorder and reverse the raster segments of a plane
+    s = zoned_plane_structure(plane_path_mode=mode)
+    mask = next(mask for kind, _, mask in s.layers() if kind == "bulk")
+    used, segments, paths = s.plane_geometry(mask, HatchingDirection.Y)
+    assert paths is None and used in ("raster", "cells")
+    assert _undirected(segments.tolist()) == _undirected(s.raster_segment_array(mask, HatchingDirection.Y).tolist())
+
+
+def test_auto_takes_the_plane_paths_with_fewer_jumps():
+    s = zoned_plane_structure(plane_path_mode="auto")
+    stats = {mode: zoned_plane_structure(plane_path_mode=mode).statistics(compare_slice_size=None)
+             for mode in ("raster", "cells", "auto")}
+    bulk = {mode: [layer for layer in result["per_layer"] if layer["kind"] == "bulk"] for mode, result in stats.items()}
+    for raster, cells, auto in zip(bulk["raster"], bulk["cells"], bulk["auto"]):
+        assert auto["jump_s"] == min(raster["jump_s"], cells["jump_s"])
+        assert auto["plane_paths"] in ("raster", "cells") and raster["plane_paths"] == "raster"
+        assert auto["length_um"] == pytest.approx(raster["length_um"], abs=1e-9)
+    assert sum(layer["jump_s"] for layer in bulk["cells"]) < sum(layer["jump_s"] for layer in bulk["raster"])
+    assert s.statistics(compare_slice_size=None)["per_layer"][0].get("plane_paths") is None  # socket stays raster
+
+
+def test_contour_planes_visit_every_plane_pixel_once_without_z(ifov_calibration):
+    s = zoned_plane_structure(plane_path_mode="contour")
+    mask = next(mask for kind, _, mask in s.layers() if kind == "bulk")
+    used, segments, (vertices, offsets) = s.plane_geometry(mask, HatchingDirection.Y)
+    assert used == "contour" and segments is None and np.all(vertices[:, 2] == 0.0)
+    texts = layer_texts(s)
+    plane = next(text for text in texts if "(bulk)" in text)
+    assert "contour-following" in plane
+    assert not any(line.startswith(("LINEAR", "RAPID")) and " Z" in line and " A" in line
+                   for line in plane.splitlines())
+    with pytest.raises(ValueError, match="plane_path_mode"):
+        zf_structure(plane_path_mode="zigzag")
 
 
 def test_max_slope_auto_follows_the_writing_speed():

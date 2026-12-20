@@ -1,6 +1,7 @@
 # Path-optimised hatching for z-following layers (T276)
 
-Status: **draft 2026-12-20, not approved.** Open decisions P1–P5 (§4) are the maintainer's.
+Status: draft 2026-12-20; **P1 and P2 decided 2026-12-20** (maintainer: cells for the planes, the contour walk
+always selectable), implemented as `plane_path_mode` (§6). P3–P5 open.
 Parent design: `Z_FOLLOWING_SLICING.md` (§6.6 contour tops, §9a real-DOE numbers, §10 T276).
 Measured basis: `statistics()` of the real DOE (T278) and the plane comparison below; the lab basis (LZ-2, LZ-3,
 T275) is still missing and is marked where it decides.
@@ -43,7 +44,10 @@ C chains the segments of neighbouring raster lines that overlap into cells, writ
 to the nearest next cell (greedy). On nearly full planes the plain raster is better (the cells cut the long lines
 into many short ones); on the zoned planes C removes 70–95 % of the jumps. Per plane the shorter of A and C
 (computed, no lab needed) gives an estimated 1 h of plane jumps instead of 7.5 h (extrapolated from the five
-planes: k4–k13 behave like k8).
+planes: k4–k13 behave like k8). Measured after the implementation (T283, `plane_path_mode="auto"`, `band`/auto):
+plane jumps 0.95 h instead of 7.49 h, total 22.3 h instead of 28.9 h, program lines unchanged (91.7 M); the
+nearly full plane k1 stays raster, the 16 others are written in cells. Computing the statistics takes about
+10 min (both variants are built per plane).
 
 ## 3. Proposal
 
@@ -64,8 +68,8 @@ which the maintainer sets.
 
 | ID | Question | Options | Proposal |
 |---|---|---|---|
-| P1 | Paths of the planes | A raster (now) / C cells / per plane the faster of A and C / B contour | per plane A or C |
-| P2 | Contour walk for planes | not offered / option `plane_path_mode="contour"` | option, default off |
+| P1 | Paths of the planes | A raster (now) / C cells / per plane the faster of A and C / B contour | **decided 2026-12-20:** per plane A or C (`"auto"`, script default) |
+| P2 | Contour walk for planes | not offered / option `plane_path_mode="contour"` | **decided 2026-12-20:** always selectable, not default |
 | P3 | Default for the tops | contour (now) / raster | keep contour until LZ-3 |
 | P4 | Seam offsets and lag compensation | design after LZ-2 / LZ-3 / drop | after T275 |
 | P5 | Where the choice A/C lives | `HeightMap_IFOV` only (as z-following) / also uniform and adaptive mode | z-following and uniform alike (the same planes) |
@@ -79,12 +83,15 @@ which the maintainer sets.
 | Cell order is greedy (nearest next cell): not optimal | compare with the time estimate; good enough if jumps < 10 % of writing |
 | Choosing per plane by estimate depends on the jump model (jumps at writing speed) | lab timing of one plane (T275) |
 
-## 6. Implementation sketch (after approval)
+## 6. Implementation (P1, P2: T283, 2026-12-20)
 
-- `slicer/raster_cells.py` (new, pure NumPy, Numba where needed): `cell_order(segments) -> order, reversed` from the
-  (N, 4) array of `HeightMap_IFOV.raster_segment_array`; greedy cell sequence by a block search as in
-  `contour_paths`.
-- `HeightMap_IFOV`: `plane_paths={"raster", "cells", "auto"}` (P1), `statistics()` reports the choice per plane;
-  goldens: existing cases unchanged with `"raster"`, new case for `"cells"`.
-- Tests: every segment written once in the same direction set; cells only join overlapping segments of
-  neighbouring lines; time of `"auto"` ≤ both.
+- `slicer/raster_cells.py`: `cell_order(line, along_start, along_end, across, start) -> order, backwards`; cells
+  are chained by a two-pointer pass over neighbouring lines, the next cell is found by a ring search over bins of
+  the cell entries (both ends of the head segment); Numba with plain-Python fallback.
+- `HeightMap_IFOV(plane_path_mode="raster" | "cells" | "auto" | "contour")`: `cell_segment_array`,
+  `plane_geometry`; `"auto"` compares the jump time of raster and cells per plane; a contour plane is written
+  without Z. Only bulk sub-layers; the socket stays raster. `statistics()` reports `plane_paths` per plane.
+- `main_PNG.py`: `PLANE_PATH_MODE = "auto"`.
+- Tests: every segment once, cells join only overlapping segments of neighbouring lines, serpentine inside a
+  cell, plain Python = Numba; raster/cells/auto write the same lines; `"auto"` takes the smaller jump time; contour
+  planes without Z; new golden `height_map_z_following_plane_cells_63x`, the existing goldens unchanged.

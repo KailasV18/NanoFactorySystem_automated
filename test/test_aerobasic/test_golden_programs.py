@@ -155,6 +155,13 @@ CASES = {
                        slicing_mode="z_following", min_top_gap=0.1, z_step=0.05,
                        path_mode="contour"),
         DropDirection.UP),
+    # planes cell by cell (T276 P1; added 2026-12-20)
+    "height_map_z_following_plane_cells_63x": lambda: render(
+        SetupIFOV(objective="Zeiss 63x"),
+        HeightMap_IFOV(Point3D(0, 0, -1), Z_FOLLOWING_MAP_UM, 0.5, 0.5, slice_size=0.35, power=1.0,
+                       slicing_mode="z_following", min_top_gap=0.1, z_step=0.05, path_mode="contour",
+                       plane_path_mode="cells"),
+        DropDirection.UP),
     "height_map_z_following_surface_63x": lambda: render(
         SetupIFOV(objective="Zeiss 63x"),
         HeightMap_IFOV(Point3D(0, 0, -1), Z_FOLLOWING_MAP_UM, 0.5, 0.0, slice_size=0.35, power=1.0,

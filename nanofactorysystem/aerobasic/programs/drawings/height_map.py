@@ -45,7 +45,9 @@ Layers (z relative to ``center.Z``)::
                 top (its plane is the socket's) or, without a socket, the bottom plane.
 
                 path_mode="contour" writes the tops of a sub-layer by a contour-following walk that visits
-                every grid point once (slicer/contour_paths.py) instead of raster lines.
+                every grid point once (slicer/contour_paths.py) instead of raster lines. plane_path_mode sets
+                the paths of the flat planes: raster lines, the same lines cell by cell
+                (slicer/raster_cells.py), per plane the faster of both ("auto"), or the contour walk.
 
 Empty layers are skipped.
 """
@@ -70,6 +72,8 @@ HEIGHT_TOLERANCE_UM = 1e-6
 
 SLICING_MODES = ("uniform", "adaptive", "z_following")
 PATH_MODES = ("raster", "contour")
+#: Paths of the flat z-following planes (``plane_path_mode``, T276 / decision P1).
+PLANE_PATH_MODES = ("raster", "cells", "auto", "contour")
 
 # Pixels per block of raster lines in the z-following path builder (bounds the memory of large maps; T277)
 RASTER_BLOCK_PIXELS = 2_000_000
@@ -211,6 +215,15 @@ class HeightMap_IFOV(DrawableObject):
         every grid point once, hugging the border of the area still to write
         (contour-parallel, laser on along long paths, short jumps; steps
         steeper than ``max_slope`` end a path).
+    plane_path_mode : {"raster", "cells", "auto", "contour"}
+        z-following: paths of the flat planes (bulk sub-layers; the socket
+        stays raster). ``"raster"``: raster lines over the whole field;
+        ``"cells"``: the same lines grouped into cells of overlapping
+        segments on neighbouring lines, each cell in serpentine, cells in
+        nearest order (no jumps over the gaps between zones); ``"auto"``: per
+        plane the one of both with the shorter jump time; ``"contour"``: the
+        contour walk of the tops on the flat plane (fewest jumps, about 5×
+        the program lines, diagonal steps).
     top_offset : float
         z-following: the top exposure lies this far (µm) below the design height.
     surface_speed : float, optional
@@ -282,6 +295,7 @@ class HeightMap_IFOV(DrawableObject):
             min_top_gap: Optional[float] = None,
             z_step: Optional[float] = None,
             path_mode: str = "raster",
+            plane_path_mode: str = "raster",
             top_offset: float = 0.0,
             surface_speed: Optional[float] = None,
             z_tolerance: float = 0.005,
@@ -336,6 +350,8 @@ class HeightMap_IFOV(DrawableObject):
                 raise ValueError("z_levels cannot be combined with slicing_mode='z_following'")
         if path_mode not in PATH_MODES:
             raise ValueError(f"path_mode must be one of {PATH_MODES}, got {path_mode!r}")
+        if plane_path_mode not in PLANE_PATH_MODES:
+            raise ValueError(f"plane_path_mode must be one of {PLANE_PATH_MODES}, got {plane_path_mode!r}")
         if isinstance(max_slope, str) and max_slope != "auto":
             raise ValueError(f"max_slope must be 'auto', a number > 0 or None, got {max_slope!r}")
         if surface_speed is not None and not surface_speed > 0:
@@ -360,6 +376,7 @@ class HeightMap_IFOV(DrawableObject):
         self.min_top_gap = None if min_top_gap is None else float(min_top_gap)
         self.z_step = None if z_step is None else float(z_step)
         self.path_mode = path_mode
+        self.plane_path_mode = plane_path_mode
         self.top_offset = float(top_offset)
         self.surface_speed = surface_speed
         self.z_tolerance = float(z_tolerance)
@@ -599,6 +616,37 @@ class HeightMap_IFOV(DrawableObject):
         backwards. Vectorised over the whole layer (no Python loop per line or segment).
         """
 
+        line_of, starts, ends, across, to_xy = self._raster_runs(mask, direction, hatch_size)
+        if self.serpentine and len(line_of):
+            first = np.ones(len(line_of), dtype=bool)
+            first[1:] = line_of[1:] != line_of[:-1]
+            backwards = (np.cumsum(first) - 1) % 2 == 1  # every second non-empty line
+            order = np.lexsort((np.where(backwards, -np.arange(len(line_of)), np.arange(len(line_of))), line_of))
+            starts, ends, across, backwards = starts[order], ends[order], across[order], backwards[order]
+            starts, ends = np.where(backwards, ends, starts), np.where(backwards, starts, ends)
+        return self._segments_xy(starts, ends, across, to_xy)
+
+    def cell_segment_array(self, mask: np.ndarray, direction: HatchingDirection,
+                           hatch_size: Optional[float] = None) -> np.ndarray:
+        """ The segments of :meth:`raster_segment_array` written cell by cell, (N, 4) [x0, y0, x1, y1] in µm.
+
+        Overlapping segments of neighbouring raster lines form a cell, written in serpentine; the next cell is
+        the nearest one (:func:`nanofactorysystem.aerobasic.slicer.raster_cells.cell_order`, starting at the
+        galvo centre). Same lines and line distance as the raster, only order and direction differ.
+        """
+
+        from nanofactorysystem.aerobasic.slicer.raster_cells import cell_order
+
+        line_of, starts, ends, across, to_xy = self._raster_runs(mask, direction, hatch_size)
+        order, backwards = cell_order(line_of, starts, ends, across)
+        starts, ends, across = starts[order], ends[order], across[order]
+        starts, ends = np.where(backwards, ends, starts), np.where(backwards, starts, ends)
+        return self._segments_xy(starts, ends, across, to_xy)
+
+    def _raster_runs(self, mask: np.ndarray, direction: HatchingDirection, hatch_size: Optional[float]):
+        """ Runs of one layer per raster line: line index, start < end along the line (µm), line position
+        (µm) and ``to_xy``; sorted by line, then along the line; runs below ``min_segment_length`` dropped. """
+
         positions, index, get_line, along_pitch, along_extent, to_xy = self._raster_lines(direction, hatch_size)
         lines = get_line(np.asarray(mask, dtype=bool), index)  # one row per raster line, in writing order
         if direction == HatchingDirection.X:
@@ -610,18 +658,42 @@ class HeightMap_IFOV(DrawableObject):
         starts = -along_extent / 2 + run_start * along_pitch
         ends = -along_extent / 2 + run_end * along_pitch
         keep = (ends - starts) >= self.min_segment_length
-        line_of, starts, ends = line_of[keep], starts[keep], ends[keep]
-        if self.serpentine and len(line_of):
-            first = np.ones(len(line_of), dtype=bool)
-            first[1:] = line_of[1:] != line_of[:-1]
-            backwards = (np.cumsum(first) - 1) % 2 == 1  # every second non-empty line
-            order = np.lexsort((np.where(backwards, -np.arange(len(line_of)), np.arange(len(line_of))), line_of))
-            line_of, starts, ends, backwards = line_of[order], starts[order], ends[order], backwards[order]
-            starts, ends = np.where(backwards, ends, starts), np.where(backwards, starts, ends)
-        across = positions[line_of]
+        line_of = line_of[keep]
+        return line_of, starts[keep], ends[keep], positions[line_of], to_xy
+
+    @staticmethod
+    def _segments_xy(starts: np.ndarray, ends: np.ndarray, across: np.ndarray, to_xy) -> np.ndarray:
         x0, y0 = to_xy(starts, across)
         x1, y1 = to_xy(ends, across)
         return np.column_stack((x0, y0, x1, y1)).astype(float).reshape(-1, 4)
+
+    def plane_geometry(self, mask: np.ndarray, direction: HatchingDirection, hatch_size: Optional[float] = None,
+                       mode: Optional[str] = None) -> tuple[str, Optional[np.ndarray], Optional[tuple]]:
+        """ Paths of one flat z-following plane after ``plane_path_mode`` (or ``mode``).
+
+        Returns
+        -------
+        (str, np.ndarray or None, tuple or None)
+            The mode used (``"raster"``, ``"cells"`` or ``"contour"``; ``"auto"`` resolves to the first two),
+            the (N, 4) segments (raster, cells) or None, and the contour paths ``(vertices, offsets)`` with
+            z = 0 or None.
+        """
+
+        mode = mode or self.plane_path_mode
+        if mode == "contour":
+            flat = np.where(np.asarray(mask, dtype=bool), 0.0, np.nan)
+            return "contour", None, self.contour_layer_vertices(flat, self.zfollow_parameters(), hatch_size)
+        if mode == "raster":
+            return "raster", self.raster_segment_array(mask, direction, hatch_size), None
+        cells = self.cell_segment_array(mask, direction, hatch_size)
+        if mode == "cells":
+            return "cells", cells, None
+        raster = self.raster_segment_array(mask, direction, hatch_size)
+        speed = ifov_writing_speed_mm_s(self.objective)
+        jump_s = [_jumps(np.hstack((segments[:, :2], np.zeros((len(segments), 1)))),
+                         np.hstack((segments[:, 2:], np.zeros((len(segments), 1)))), speed)["jump_s"]
+                  for segments in (raster, cells)]
+        return ("cells", cells, None) if jump_s[1] < jump_s[0] else ("raster", raster, None)
 
     def _raster_lines(self, direction: HatchingDirection, hatch_size: Optional[float]):
         """ Raster geometry of one direction.
@@ -803,10 +875,11 @@ class HeightMap_IFOV(DrawableObject):
                 direction = direction.flip()
 
     def _layer_geometry(self) -> Iterator[tuple[int, str, float, HatchingDirection, Optional[np.ndarray],
-                                                 Optional[tuple]]]:
-        """ Per layer ``(index, kind, z, direction, segments, paths)``: 2D segments as (N, 4) array
+                                                 Optional[tuple], str]]:
+        """ Per layer ``(index, kind, z, direction, segments, paths, pattern)``: 2D segments as (N, 4) array
         (:meth:`raster_segment_array`) for flat layers, 3D paths (Z relative to the plane z) for z-following
-        surface layers; the other one is None. """
+        surface layers and contour planes; the other one is None. ``pattern``: ``"raster"``, ``"cells"`` or
+        ``"contour"``. """
 
         directions = self._directions()
         for index, ((kind, z, mask), k) in enumerate(zip(self.layers(), self._layer_numbers)):
@@ -821,15 +894,18 @@ class HeightMap_IFOV(DrawableObject):
                 else:
                     paths = self.raster_layer_vertices(exposure.top_um, direction, params, hatch,
                                                        z_reference=exposure.plane_um)
-                yield index, kind, z, direction, None, paths
+                yield index, kind, z, direction, None, paths, self.path_mode
+            elif kind == "bulk":
+                pattern, segments, paths = self.plane_geometry(mask, direction, hatch)
+                yield index, kind, z, direction, segments, paths, pattern
             else:
-                yield index, kind, z, direction, self.raster_segment_array(mask, direction, hatch), None
+                yield index, kind, z, direction, self.raster_segment_array(mask, direction, hatch), None, "raster"
 
     def iterate_layers(self, coordinate_system: CoordinateSystem) -> Iterator[IFOV_AeroBasicProgram]:
-        for index, kind, z, direction, segments, paths in self._layer_geometry():
+        for index, kind, z, direction, segments, paths, mode in self._layer_geometry():
             reference = Point3D(self.center.X, self.center.Y, self.center.Z + z)
-            contour = paths is not None and self.path_mode == "contour"
-            pattern = "contour-following" if contour else f"hatching {direction.name}"
+            pattern = {"contour": "contour-following", "cells": f"hatching {direction.name} in cells"}.get(
+                mode, f"hatching {direction.name}")
             if paths is None:
                 if not len(segments):
                     continue
@@ -842,6 +918,8 @@ class HeightMap_IFOV(DrawableObject):
                 vertices, offsets = paths
                 if len(offsets) < 2:
                     continue
+                if kind != "surface":  # a contour plane is flat: no Z per vertex
+                    vertices = vertices[:, :2]
                 drawing = IFOV_PolyLines.from_vertex_array(reference, vertices, offsets, velocity=self.velocity,
                                                            power=self.layer_power(kind),
                                                            writing_speed_mm_s=self.layer_speed(kind))
@@ -876,7 +954,7 @@ class HeightMap_IFOV(DrawableObject):
 
         objective_speed = ifov_writing_speed_mm_s(self.objective)
         per_layer = []
-        for index, kind, z, direction, segments, paths in self._layer_geometry():
+        for index, kind, z, direction, segments, paths, mode in self._layer_geometry():
             speed = self.layer_speed(kind) or objective_speed
             if paths is None:
                 length = float(np.hypot(segments[:, 2] - segments[:, 0], segments[:, 3] - segments[:, 1]).sum())
@@ -898,6 +976,8 @@ class HeightMap_IFOV(DrawableObject):
                          "vertices": len(vertices), "z_range_um": float(heights.max() - heights.min()),
                          "time_s": time_s}
                 layer |= _jumps(vertices[offsets[:-1]], vertices[offsets[1:] - 1], speed)
+            if kind == "bulk":
+                layer["plane_paths"] = mode
             per_layer.append(layer)
         length_um = sum(layer["length_um"] for layer in per_layer)
         result = {
@@ -980,6 +1060,7 @@ class HeightMap_IFOV(DrawableObject):
             "min_top_gap": self.min_top_gap,
             "z_step": self.z_step,
             "path_mode": self.path_mode,
+            "plane_path_mode": self.plane_path_mode,
             "top_offset": self.top_offset,
             "surface_speed": self.surface_speed,
             "z_tolerance": self.z_tolerance,
