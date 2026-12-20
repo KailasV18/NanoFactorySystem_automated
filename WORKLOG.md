@@ -4919,3 +4919,14 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `test/integration/test_axis_exercise_switch.py`: 13 passed
 - **Commits:** `12891e0` test(axis_exercise): main.py ships with the exercise on [T284]
 - **Follow-ups:** none (whether `main_PNG.py` should ship with it on is the maintainer's call)
+
+### 2026-12-20 21:35 CET — [T284] main_PNG ships with the axis exercise on
+- **Status:** done
+- **Changes:**
+  - `mains/main_PNG.py`: `AXIS_EXERCISE = True` (maintainer 2026-12-20; variant stays "arc")
+  - `test/integration/test_axis_exercise_switch.py`: shipped value of `main_PNG.py`
+  - `docs/guides/AXIS_EXERCISE.md`: `main_PNG.py` ships with the exercise on
+  - `TODO.md`: T284 entry extended
+- **Tests:** `test_axis_exercise_switch.py`, `test_main_png.py` (incl. slow dry runs): 24 passed
+- **Commits:** `61cb7ee` feat(main_PNG): ship with the axis exercise on [T284]
+- **Follow-ups:** none
