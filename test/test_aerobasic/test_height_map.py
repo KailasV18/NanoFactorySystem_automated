@@ -51,6 +51,45 @@ def test_uniform_slicing():
     ]
 
 
+def _reference_raster_segments(s, mask, direction, hatch_size=None):
+    """ The per-line loop that raster_segments used before it was vectorised (kept as reference). """
+
+    from nanofactorysystem.aerobasic.programs.drawings.height_map import _runs
+
+    positions, index, get_line, along_pitch, along_extent, to_xy = s._raster_lines(direction, hatch_size)
+    segments, forward = [], True
+    for position, i in zip(positions, index):
+        runs = _runs(get_line(mask, i))
+        starts = -along_extent / 2 + runs[:, 0] * along_pitch
+        ends = -along_extent / 2 + runs[:, 1] * along_pitch
+        keep = (ends - starts) >= s.min_segment_length
+        line = [(*to_xy(float(a), float(position)), *to_xy(float(b), float(position)))
+                for a, b in zip(starts[keep], ends[keep])]
+        if not line:
+            continue
+        if s.serpentine and not forward:
+            line = [(c, d, a, b) for a, b, c, d in reversed(line)]
+        segments += line
+        forward = not forward
+    return segments
+
+
+@pytest.mark.parametrize("origin", ["upper", "lower"])
+@pytest.mark.parametrize("serpentine", [True, False])
+def test_vectorised_raster_segments_equal_the_per_line_loop(origin, serpentine):
+    rng = np.random.default_rng(7)
+    heights = np.round(rng.uniform(0, 1, (13, 19)), 2)
+    s = structure(height_map=heights, pixel_pitch=(0.5, 0.75), origin=origin, serpentine=serpentine,
+                  min_segment_length=1.0)
+    for _ in range(4):
+        mask = rng.random(heights.shape) < rng.uniform(0.1, 0.9)
+        for direction in (HatchingDirection.X, HatchingDirection.Y):
+            for hatch in (None, 1.0):
+                expected = _reference_raster_segments(s, mask, direction, hatch)
+                assert s.raster_segment_array(mask, direction, hatch).tolist() == [list(e) for e in expected]
+    assert s.raster_segment_array(np.zeros(heights.shape, bool), HatchingDirection.X).shape == (0, 4)
+
+
 def test_adaptive_slicing_hits_every_height():
     s = structure(adaptive_slicing=True)
     np.testing.assert_allclose(s.structure_levels(), [0.1, 0.2, 0.25, 0.3, 0.5, 0.6, 0.75, 1.0], atol=1e-9)
