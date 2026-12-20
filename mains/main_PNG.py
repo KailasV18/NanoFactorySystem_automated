@@ -101,6 +101,10 @@ STEEP_MODE = "split"  # above MAX_SLOPE: "split" (Z moves with the laser off) or
 PATH_MODE = "contour"
 # Paths of the tops: "contour" = a walk that writes every pixel once along the contours (laser on for long paths,
 # short jumps); "raster" = raster lines that follow the tops in Z
+PLANE_PATH_MODE = "auto"
+# Paths of the flat planes (the socket stays raster): "auto" = per plane the faster of "raster" and "cells";
+# "cells" = the same raster lines written cell by cell (no jumps over the gaps between the zones);
+# "raster" = lines over the whole field; "contour" = the contour walk of the tops (fewest jumps, ~5x program lines)
 LOW_COLUMNS = "print"  # pixels lower than MIN_TOP_GAP_UM: "print" (one exposure at their height) or "skip"
 HATCHING_DIRECTION = HatchingDirection.X
 # Step direction of the raster lines (socket and structure): X = lines along y, stepped along x
@@ -178,6 +182,7 @@ def z_following_arguments() -> dict:
         min_top_gap=MIN_TOP_GAP_UM,
         z_step=Z_STEP_UM,
         path_mode=PATH_MODE,
+        plane_path_mode=PLANE_PATH_MODE,
         top_offset=TOP_OFFSET_UM,
         surface_speed=SURFACE_SPEED_MM_S,
         z_tolerance=Z_TOLERANCE_UM,

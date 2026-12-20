@@ -148,6 +148,7 @@ whole height of the map.
 | Z13 | Paths of the tops | `path_mode="contour"` (script default): a walk visits every grid point once, along the border of the area still to write (fewer laser switchings, short jumps); `"raster"` (library default) keeps the raster lines | decided 2026-12-19 |
 | Z14 | Line distance of the planes | `hatch_size`, as the tops (the `bulk_hatch` of 2026-12-19 is removed, Z15) | decided 2026-12-19, revised 2026-12-20 |
 | Z15 | Bulk power | none: socket, planes and tops are written with the same `power`; `bulk_power` and `bulk_hatch` are removed (maintainer 2026-12-20). The socket keeps its own slice and hatch | decided 2026-12-20 |
+| Z16 | Paths of the planes | `plane_path_mode`: `"auto"` (script default: per plane the faster of raster and cells), `"cells"`, `"raster"` (library default), `"contour"` (always selectable); socket stays raster (`PATH_OPTIMIZED_HATCHING.md`, P1/P2) | decided 2026-12-20 |
 | Z8 | Writing speed | A slower IFOV writing speed for surface layers is allowed as an option (`surface_speed`, default: the objective speed) | decided 2026-12-19 |
 | Z9 | `max_slope` default | `"auto"` = Z speed / writing speed of the layer (63x: 1 / 5 = 0.2; 20x: 0.1), so the commanded Z speed never exceeds `ZF`; `None` = never split; a number = that slope | decided 2026-12-19 |
 | Z10 | Order of work | implement now; the lab checks LZ-1…LZ-3 (§8) follow and set the defaults | decided 2026-12-19 |
@@ -236,6 +237,7 @@ HeightMap_IFOV(...,
                min_top_gap=0.1,              # g, required in this mode (no silent default)
                z_step=0.05,                  # s (Z12); None: exact heights
                path_mode="contour",          # Z13; library default "raster"
+               plane_path_mode="auto",       # Z16; library default "raster"
                top_offset=0.0,               # s
                power=0.25,                   # socket, planes and tops (Z15)
                surface_speed=None,           # mm/s for surface layers; None: objective speed (Z8)
@@ -457,7 +459,9 @@ Findings:
   which one is right is decided by LZ-2 / LZ-3 (T275).
 - The library loader splits into parts by the free memory (about 500 k lines at 22 GB budget): about 200 parts.
   With `AXIS_EXERCISE = True` (about 2 min after every part) that adds about 7 h.
-- Computing time after T282 (development PC): 10 min for `band`/auto incl. the uniform comparison, 4–6 min without. T282 (Numba walk, vectorised raster lines and flat-layer
+- Computing time after T282 (development PC): 10 min for `band`/auto incl. the uniform comparison, 4–6 min without.
+- With the planes cell by cell (T283, `plane_path_mode="auto"`, Z16): `band`/auto 22.3 h instead of 28.9 h (plane
+  jumps 0.95 h instead of 7.5 h), same program lines; statistics about 10 min without the uniform comparison. T282 (Numba walk, vectorised raster lines and flat-layer
 program text) on a synthetic 1000 × 1000 px DOE: preview 206 s → 6 s, programs 33 s → 8 s; 4096 × 4096 px
 preview 80 s.
 
