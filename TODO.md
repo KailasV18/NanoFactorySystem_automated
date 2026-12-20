@@ -44,7 +44,7 @@ with an evaluation after every layer capture; a camera live feed; a core that a 
 | 10 | Core ready for a GUI | T96, T97, T183–T188, T200 | T185 waits for the result of T183; axis rule below |
 | 11 | Standard test prints (PTD-01), **priority** (decision D7 of `TEST_PRINT_PTD01.md`) | T136–T161, T163 (done; T148/T149 open), T162 (in progress, T164), T164 | T148 before T149 |
 | 12 | System GUI version 0 (F15) | T191–T199 | T191 approved by the maintainer; needs T97, T184, T186 and OffAxisHolo L10 (`nfqt`) |
-| 13 | Z-following slicing for height maps (maintainer request 2026-12-19, implement now; `docs/design/Z_FOLLOWING_SLICING.md`, approved 2026-12-19, Z5b decided the same day) | T274 (partial, rest T278), T275, T276, T278 (T266–T273, T277, T279–T281 done) | T275 / T278 (lab) before T276 |
+| 13 | Z-following slicing for height maps (maintainer request 2026-12-19, implement now; `docs/design/Z_FOLLOWING_SLICING.md`, approved 2026-12-19, Z5b decided the same day) | T275, T276 (T266–T274, T277–T279–T281 done) | T275 / T278 (lab) before T276 |
 | B | Backlog (from T19 `todo_notes.md`, lab checks, follow-ups) | T67, T69, T109, T111, T112, T114, T215 → T165, T218, T166, T167, T219, T223; maintainer requests of 2026-12-02: T201–T204 (high), T206 (in progress); T207, T208 | T201 approved before T203 |
 
 Phases 6, 9 and 10 are independent of each other. Phase 7 can start with T82, T83 and T85 before
@@ -94,6 +94,7 @@ session 2026-11-17/18, master plan v0.4). Still deferred and relevant here:
 | PTD-01 D9 | Does `SET_POWER` inside a running program wait for the attenuator? (`docs/design/TEST_PRINT_PTD01.md` §12.1) | lab check T148 (lines only, several dwell levels) before the parameter tests | `dwell_after_power_s` value; T149 |
 | GUI-E11 | Whether and how a system-wide axis convention is introduced (sketch of 2026-12-02 is an observation only); which axis the `sample` frame mirrors per drop direction; camera and DHM-camera orientation | after the checks of T183 and F44 | T185; any change of a convention |
 | T206-a | Mail server, port / security and account for the operator mail (`docs/guides/MAIL_NOTIFICATION.md`) | maintainer (IT of the institute) | lab check A9.3 of T206 |
+| P1–P5 (T276) | Paths of the z-following planes (raster / cells / per plane the faster / contour), contour as option, default of the tops, seam offsets and lag compensation, scope (`docs/design/PATH_OPTIMIZED_HATCHING.md` §4) | maintainer; P4 after T275 | implementation of T276 |
 
 ## Decided
 
@@ -352,18 +353,11 @@ defaults; afterwards path-optimised hatching (T276). The existing modes of `Heig
   - Size: M
   - Depends on: T275
   - Note: contour-following paths for the tops were brought forward (T281, `Z_FOLLOWING_SLICING.md` §6.6).
+  - Status 2026-12-20: draft `docs/design/PATH_OPTIMIZED_HATCHING.md` (`8a501f7`) with the computed basis of the real DOE (planes: raster 7.5 h jumps, cells ~1 h, contour 0.24 h but 5× program lines); waits for the maintainer's decisions P1–P5; seam offsets / lag compensation still need T275.
   - Done when: `docs/design/PATH_OPTIMIZED_HATCHING.md` (plane offsets per path against seams, lag compensation,
     ordering with the time model incl. Z, contour or mixed-direction paths for the planes if T275 shows a benefit;
     measured basis from T275) is approved; the implementation todos are added.
 
-- [ ] T278: Statistics of the real DOE PNG in z-following mode (follow-up of T274) [phase: 13]
-  - Note 2026-12-20: first preview on the lab PC ran (52 min, numbers in `Z_FOLLOWING_SLICING.md` §9a); after T282 install Numba on the lab PC (`pip install numba`) and repeat for the timing.
-  - Priority: high
-  - Size: S
-  - Depends on: T274; lab PC (the PNG `surface_16bit.png` is only there); better after T277
-  - Done when: `python main_PNG.py --preview` with `SLICING_MODE = "z_following"` (band and surface, `MAX_SLOPE`
-    "auto" and None) ran on the lab PC; layers, program lines, split parts and estimated time against uniform
-    0.1 µm are recorded in WORKLOG and in `Z_FOLLOWING_SLICING.md` §9a.
 
 ### Phase B — Backlog (from T19 `todo_notes.md`, lab checks, follow-ups)
 
@@ -702,18 +696,6 @@ defaults; afterwards path-optimised hatching (T276). The existing modes of `Heig
 
 ## In Progress
 <!-- Claude Code moves a todo here when starting work. -->
-- [ ] T274: `main_PNG.py` settings, statistics of the real DOE and operator notes [phase: 13]
-  - Priority: high
-  - Size: S
-  - Depends on: T269, T273
-  - Done when: `main_PNG.py` has `SLICING_MODE`, `MIN_TOP_GAP_UM`, `TOP_OFFSET_UM`, (`BULK_POWER_MW` dropped by Z15),
-    `SURFACE_SPEED_MM_S`, `Z_TOLERANCE_UM`, `MAX_SLOPE`, each explained; the preview prints the z-following
-    statistics next to `uniform`; layers, program lines, split parts and estimated time of the real DOE PNG
-    (`surface_16bit.png`) are recorded in WORKLOG; `_system/OPERATION_CHANGES(.de).md` has an entry.
-  - Status 2026-12-19: settings, preview, dry run and operator notes done (`88f32c9`); the statistics of the
-    real DOE PNG need the lab PC → T278. Synthetic DOE numbers in `Z_FOLLOWING_SLICING.md` §9a.
-  - Status 2026-12-19 (later): `Z_FOLLOWING_SLICE_UM` makes switching the mode one line (`b65dd4e`); the
-    preview prints total time with jumps (T279). Still open: the real DOE (T278).
 - [ ] T200: Record the GUI decisions GUI-E1–E11 in the master plan [phase: 10]
   - Priority: medium
   - Size: S
@@ -847,6 +829,8 @@ defaults; afterwards path-optimised hatching (T276). The existing modes of `Heig
 ## Done
 
 - [x] T281: Contour-following paths for the z-following tops (brought forward from T276, maintainer 2026-12-19) — 2026-12-19 — `slicer/contour_paths.walk_paths` visits every grid point of a surface sub-layer once (Warnsdorff walk along the border of the area still to write, Z ramps within `max_slope`, nearest-point jumps); `path_mode="contour"`; 500 µm synthetic DOE: tops 352 k → 101 k paths, jumps 336 → 26 s, whole print 56.5 → 51.5 min — commits: `755634e`, `26cba09`, `1f903ff`.
+- [x] T278: Statistics of the real DOE PNG in z-following mode — 2026-12-20 — band/surface × max_slope auto/None of `surface_16bit.png` (8192 px, 2048 µm): 28.8–29.6 h vs 66.5 h uniform, socket 42 %, planes 52 % (half of it jumps), tops 6 %; 81–93 M program lines, ~200 parts at 500 k lines; band/auto on the lab PC, the others on the same PNG on the development PC (identical band/auto result) — commits: `9e5a43d`.
+- [x] T274: `main_PNG.py` settings, statistics of the real DOE and operator notes — 2026-12-20 — settings, preview and operator notes (`88f32c9`, `b65dd4e`), real-DOE statistics via T278 (`9e5a43d`); `BULK_POWER_MW` dropped by Z15.
 - [x] T282: Speed up the z-following preview and program generation (maintainer request 2026-12-20, real DOE preview took 52 min) — 2026-12-20 — contour walk compiled with Numba (block search for the nearest free point, plain-Python fallback), raster lines and flat-layer program text vectorised (goldens unchanged); synthetic 1000 px DOE: preview 206 s → 6 s, programs 33 s → 8 s — commits: `b09426d`, `3f91d31`.
 - [x] T280: Correct the z-following layer model (maintainer correction 2026-12-19) — 2026-12-19 — planes k·Δ, tops in height steps `z_step` inside their layer, g only against one double exposure; each layer a bulk and a surface sub-layer; `bulk_hatch`; goldens re-recorded on purpose; design §3–§5, §9a — commits: `26cba09`, `1f903ff`, `3349d09`.
 - [x] T279: Count jumps in the z-following statistics (found during T274) — 2026-12-19 — every mode reports jumps and jump time per layer with the move model of `estimate_program_s` (checked layer by layer against it within 1e-9 s); `total_time_min`, and `time_ratio` on total times; synthetic 200 µm DOE: 13.8 → 9.95 min (band) — commits: `59b2f13`.
