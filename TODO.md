@@ -362,6 +362,20 @@ defaults; afterwards path-optimised hatching (T276). The existing modes of `Heig
 
 ### Phase B — Backlog (from T19 `todo_notes.md`, lab checks, follow-ups)
 
+- [ ] T285: `dhm_image_count` of a structure disagrees with the stored frames (found during the Tomography paper evaluation, accepted by the maintainer 2026-12-22) [phase: B]
+  - Priority: low
+  - Size: S
+  - Depends on: –
+  - Observed: in the experiments Hollow_Rect_new_try-B/-C (2026-12-11) every structure carries the attribute
+    `dhm_image_count = 10`, while every DHM capture stores 15 frames (`image_count = 15`, `holograms` (15, 1024,
+    1024)). `build_programs()` registers the structure with `config["number of dhm images"]`
+    (`experiment.py`, `StructureRecord(..., dhm_image_count=...)`), but the capture path replaces the count with
+    the recipe's `n_frames` (`recipe.n_frames is not None` → `dhm_image_count = int(recipe.n_frames)`, here 15
+    from `dhm_recipes_json`) and never writes it back. Readers that trust the structure attribute get the wrong
+    frame count; the capture-level `image_count` is correct.
+  - Acceptance: maintainer decides whether the structure attribute stores the configured count, the count
+    actually used (recipe), or both under distinct names; afterwards a test prints with a recipe whose `n_frames`
+    differs from the config and checks the stored attributes. No fix in this todo.
 - [ ] T261: `Aerotech3200.home()` can leave Y away from 0 (found during T69, lab review 2026-12-18) [phase: B]
   - Priority: medium
   - Size: S
