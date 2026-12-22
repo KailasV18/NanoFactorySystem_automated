@@ -4930,3 +4930,11 @@ Format and rules: see "Work log (mandatory)" in CLAUDE.md.
 - **Tests:** `test_axis_exercise_switch.py`, `test_main_png.py` (incl. slow dry runs): 24 passed
 - **Commits:** `61cb7ee` feat(main_PNG): ship with the axis exercise on [T284]
 - **Follow-ups:** none
+
+### 2026-12-22 — [T285] Todo for the dhm_image_count mismatch (formerly proposed as T261)
+- **Status:** done (todo only, no code change; accepted by the maintainer 2026-12-22)
+- **Changes:**
+  - `TODO.md`: T285 added to Phase B (found during the evaluation of the Tomography paper, WP17): structures store `dhm_image_count = 10` while the captures hold 15 frames because the recipe's `n_frames` overrides the count only at capture time. First proposed on 2026-12-17 as T261 on `docs/t261-dhm-image-count-todo` (5594f55, never merged); T261 was meanwhile given to the homing todo on main_HR, so the todo is renumbered.
+- **Tests:** none (documentation only).
+- **Commits:** this `docs(todo)` commit on `docs/t285-dhm-image-count-todo`, merged into main_HR.
+- **Follow-ups:** T285 (decision by the maintainer which count the structure attribute stores).
