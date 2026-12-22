@@ -56,3 +56,42 @@ def test_no_reconstruction_or_registration_in_the_gui_process(qtbot, monkeypatch
                 controller.compute.calibrate_order(list(frames), 10.0)
             ws.controller.shutdown()
             ws.controller = None
+
+
+def test_status_line_reports_a_lost_and_a_returning_live_stream(qtbot):
+    """The status must not stay "connected" over a frozen image when the service stops."""
+    if not all(available().values()):
+        pytest.skip("offaxisholo.gui, mira.gui and dhmconnect needed")
+    pytest.importorskip("zmq")
+    from dhmconnect.testing import InProcessService
+
+    def go_live(service):
+        with service.client("controller") as controller:
+            controller.configure("sim", service.parameter_set())
+            controller.acquire_background(4).wait(30.0)
+            controller.live_start(max_rate_hz=10, binning=1, outputs=["hologram"])
+
+    ws = ResultsWorkspace()
+    qtbot.addWidget(ws)
+    try:
+        with InProcessService(shape=(64, 64), previews=True) as service:
+            port = service.port
+            go_live(service)
+            ws.host_edit.setText("127.0.0.1")
+            ws.port_box.setValue(port)
+            ws._connect_clicked()
+            qtbot.waitUntil(lambda: ws.pump.frames_shown > 0, timeout=10000)
+            assert ws.dhm_status.text().startswith("connected")
+
+        qtbot.waitUntil(lambda: "no new images" in ws.dhm_status.text(), timeout=10000)
+        assert ws.views.isHidden()  # no old image that looks live
+
+        with InProcessService(shape=(64, 64), previews=True, command_port=port) as service:
+            go_live(service)
+            old_pump = ws.pump
+            ws._connect_clicked()
+            assert ws.pump is not old_pump and not old_pump._timer.isActive()
+            qtbot.waitUntil(lambda: ws.pump.frames_shown > 0, timeout=10000)
+            assert ws.dhm_status.text().startswith("connected") and not ws.views.isHidden()
+    finally:
+        ws.shutdown()

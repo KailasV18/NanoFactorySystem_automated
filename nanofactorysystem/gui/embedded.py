@@ -78,6 +78,9 @@ class ResultsWorkspace(QWidget):
         row.addLayout(form)
         row.addWidget(self.connect_button)
         self.views = ReconstructionViews(tab)
+        policy = self.views.sizePolicy()
+        policy.setRetainSizeWhenHidden(True)  # the tab keeps its layout while old images are hidden
+        self.views.setSizePolicy(policy)
         layout = QVBoxLayout(tab)
         layout.addLayout(row)
         layout.addWidget(self.dhm_status)
@@ -98,6 +101,7 @@ class ResultsWorkspace(QWidget):
         except Exception as exc:  # noqa: BLE001 - shown
             self.dhm_status.setText(self.tr("No service reachable: {e}").format(e=exc))
             return
+        self.shutdown()  # a second click replaces the old connection
         self.attach(client)
 
     def attach(self, client: Any, *, config: Any = None, live: bool = True) -> Any:
@@ -118,9 +122,21 @@ class ResultsWorkspace(QWidget):
 
             self.pump = FramePump(LiveSource(client), max_fps=10, parent=self)
             self.pump.frame.connect(self.controller.set_live_frame)
+            self.pump.stale.connect(self._on_live_stale)
+            self.pump.fresh.connect(self._show_connected)
             self.pump.start()
-        self.dhm_status.setText(self.tr("connected (observer); computations run on the DHM-PC"))
+        self._show_connected()
         return self.controller
+
+    def _show_connected(self) -> None:
+        self.views.setVisible(True)
+        self.dhm_status.setText(self.tr("connected (observer); computations run on the DHM-PC"))
+
+    def _on_live_stale(self, age_s: float) -> None:
+        """Hide the old images and say why: live mode or the service stopped, or the connection is lost."""
+        self.views.setVisible(False)
+        self.dhm_status.setText(self.tr("no new images for {s:.0f} s, old images hidden (live mode "
+                                        "stopped or connection lost)").format(s=age_s))
 
     # -- evaluation --------------------------------------------------------------------------
     def _build_evaluation_tab(self) -> QWidget:
@@ -146,9 +162,12 @@ class ResultsWorkspace(QWidget):
         if self.pump is not None:
             self.pump.stop(close_subscription=True)
         if self.controller is not None:
+            # a late error of the old connection must not overwrite the status of the new one
+            self.controller.failed.disconnect(self.dhm_status.setText)
             self.controller.shutdown()
         if self.client is not None:
             try:
                 self.client.close()
             except Exception:  # noqa: BLE001
                 pass
+        self.pump = self.controller = self.client = None
