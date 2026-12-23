@@ -140,7 +140,9 @@ class ResultsWorkspace(QWidget):
 
     def _show_connected(self) -> None:
         self.views.setVisible(True)
-        self.dhm_status.setText(self.tr("connected (observer); computations run on the DHM-PC"))
+        config = self.client.config
+        self.dhm_status.setText(self.tr("connected to {host}:{port} (observer)").format(
+            host=config.host, port=config.command_port))
 
     def _on_live_stale(self, age_s: float) -> None:
         """Hide the old images and say why: live mode or the service stopped, or the connection is lost."""
