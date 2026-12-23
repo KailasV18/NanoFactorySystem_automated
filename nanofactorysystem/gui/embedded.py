@@ -89,6 +89,9 @@ class ResultsWorkspace(QWidget):
         return tab
 
     def _connect_clicked(self) -> None:
+        if self.client is not None:
+            self.disconnect_service()
+            return
         from dhmconnect.client import ClientConfig, DhmServiceClient
         import uuid
 
@@ -101,8 +104,14 @@ class ResultsWorkspace(QWidget):
         except Exception as exc:  # noqa: BLE001 - shown
             self.dhm_status.setText(self.tr("No service reachable: {e}").format(e=exc))
             return
-        self.shutdown()  # a second click replaces the old connection
         self.attach(client)
+
+    def disconnect_service(self) -> None:
+        """Disconnect from the DHM service and stop live view."""
+        self.shutdown()
+        self.views.setVisible(False)
+        self.dhm_status.setText(self.tr("disconnected from the DHM service"))
+        self.connect_button.setText(self.tr("Connect to the DHM service (observer)"))
 
     def attach(self, client: Any, *, config: Any = None, live: bool = True) -> Any:
         """Use a connected DHMConnect client: remote-only compute, live frames from the service."""
@@ -125,6 +134,7 @@ class ResultsWorkspace(QWidget):
             self.pump.stale.connect(self._on_live_stale)
             self.pump.fresh.connect(self._show_connected)
             self.pump.start()
+        self.connect_button.setText(self.tr("Disconnect from the DHM service"))
         self._show_connected()
         return self.controller
 

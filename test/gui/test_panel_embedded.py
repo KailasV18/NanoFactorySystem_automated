@@ -79,7 +79,7 @@ def test_status_line_reports_a_lost_and_a_returning_live_stream(qtbot):
             go_live(service)
             ws.host_edit.setText("127.0.0.1")
             ws.port_box.setValue(port)
-            ws._connect_clicked()
+            ws.connect_button.click()
             qtbot.waitUntil(lambda: ws.pump.frames_shown > 0, timeout=10000)
             assert ws.dhm_status.text().startswith("connected")
 
@@ -89,9 +89,35 @@ def test_status_line_reports_a_lost_and_a_returning_live_stream(qtbot):
         with InProcessService(shape=(64, 64), previews=True, command_port=port) as service:
             go_live(service)
             old_pump = ws.pump
-            ws._connect_clicked()
-            assert ws.pump is not old_pump and not old_pump._timer.isActive()
+            ws.connect_button.click() #Diconnect from the service
+            assert ws.client is None and not old_pump._timer.isActive()
+            ws.connect_button.click()  # reconnect to the service
             qtbot.waitUntil(lambda: ws.pump.frames_shown > 0, timeout=10000)
             assert ws.dhm_status.text().startswith("connected") and not ws.views.isHidden()
     finally:
         ws.shutdown()
+
+
+def test_the_button_disconnects_and_leaves_the_service_running(qtbot):
+    """After connecting, the same button disconnects this observer only."""
+    if not all(available().values()):
+        pytest.skip("offaxisholo.gui, mira.gui and dhmconnect needed")
+    pytest.importorskip("zmq")
+    from dhmconnect.testing import InProcessService
+
+    ws = ResultsWorkspace()
+    qtbot.addWidget(ws)
+    with InProcessService(shape=(64, 64), previews=True) as service:
+        ws.host_edit.setText("127.0.0.1")
+        ws.port_box.setValue(service.port)
+        ws.connect_button.click()
+        assert ws.connect_button.text().startswith("Disconnect")
+
+        ws.connect_button.click()
+        assert ws.client is None and ws.views.isHidden()
+        assert ws.connect_button.text().startswith("Connect")
+        assert ws.dhm_status.text() == "disconnected from the DHM service"
+        with service.client("other") as other:  # the service still answers
+            assert other.status()["state"]
+
+        
